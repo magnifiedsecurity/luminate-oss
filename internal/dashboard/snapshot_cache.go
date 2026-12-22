@@ -14,13 +14,40 @@ type snapshotCache struct {
 	mu    sync.Mutex
 	files []os.FileInfo
 	view  Snapshot
+	users map[string]Snapshot
 }
 
-func (s *server) snapshot() Snapshot {
+// Personal views share the same file generation as the admin view. Never
+// cache a filtered view under a caller-controlled query or token ID.
+func (s *server) snapshotFor(user dashboardUser) Snapshot {
+	if user.actor == "" {
+		return Snapshot{}
+	}
 	cache := &s.snapshots
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 
+	view := s.currentSnapshot()
+	if user.admin {
+		return view
+	}
+	if personal, ok := cache.users[user.actor]; ok {
+		personal.GeneratedAt = view.GeneratedAt
+		return personal
+	}
+	personal := view.forAccount(user.actor)
+	if cache.files != nil {
+		if cache.users == nil {
+			cache.users = make(map[string]Snapshot)
+		}
+		cache.users[user.actor] = personal
+	}
+	return personal
+}
+
+// currentSnapshot runs with the snapshot cache locked.
+func (s *server) currentSnapshot() Snapshot {
+	cache := &s.snapshots
 	before, ok := snapshotFiles(s.opts.Stores)
 	if ok && cache.files != nil && sameSnapshotFiles(before, cache.files) {
 		view := cache.view
@@ -32,6 +59,7 @@ func (s *server) snapshot() Snapshot {
 		}
 	}
 	cache.files = nil
+	cache.users = nil
 	cache.view = Snapshot{}
 	view := s.loadSnapshot()
 	if ok && len(view.Errors) == 0 {

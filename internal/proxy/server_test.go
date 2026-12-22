@@ -134,7 +134,7 @@ func TestProviderAuthMWBypassesOnlyConfiguredProvider(t *testing.T) {
 		called++
 		w.WriteHeader(http.StatusNoContent)
 	})
-	handler := providerAuthMW(next, Options{
+	handler := authForOptionsMW(next, Options{
 		AuthToken: "secret",
 		Routes: []ProviderRoute{
 			{Name: "openai", UpstreamBaseURL: "https://api.openai.com"},
@@ -220,7 +220,7 @@ func TestProviderAuthMWBypassesDefaultUnauthenticatedProvider(t *testing.T) {
 		called++
 		w.WriteHeader(http.StatusNoContent)
 	})
-	handler := providerAuthMW(next, Options{
+	handler := authForOptionsMW(next, Options{
 		AuthToken: "secret",
 		Routes: []ProviderRoute{
 			{Name: "openai", UpstreamBaseURL: "https://api.openai.com"},

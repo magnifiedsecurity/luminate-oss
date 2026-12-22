@@ -19,6 +19,7 @@ func newFindingRow(provider string, f store.Finding) FindingRow {
 	t := parseTime(f.CreatedAt)
 	flow, endpoint := sourcePresentation(f.Source, "", "")
 	return FindingRow{
+		Attribution:            f.Attribution,
 		Provider:               provider,
 		ID:                     f.ID,
 		RequestID:              f.RequestID,
@@ -76,13 +77,14 @@ func newRequestRow(provider string, r store.Request) RequestRow {
 	}
 	direction, endpoint := sourcePresentation(r.Source, r.Direction, r.Endpoint)
 	row := RequestRow{
+		Attribution:           r.Attribution,
 		Sequence:              r.Sequence,
 		Provider:              provider,
 		ID:                    r.ID,
 		Source:                r.Source,
 		TransactionID:         r.TransactionID,
 		SessionID:             sessionID,
-		SessionURL:            sessionURL(provider, sessionID),
+		SessionURL:            sessionURL(provider, sessionID, r.Scope()),
 		ParentResponseID:      r.ParentResponseID,
 		ResponseID:            r.ResponseID,
 		Direction:             strings.ToLower(direction),
@@ -399,9 +401,28 @@ func filtersFromQuery(r *http.Request) Filters {
 	}
 }
 
+// Explicit attribution filters must never match a user-supplied prompt or session ID.
+func matchesTrafficQuery(q string, actor store.Attribution, text string) bool {
+	if id, ok := strings.CutPrefix(q, "token:"); ok {
+		return id != "" && strings.EqualFold(actor.TokenID, id)
+	}
+	if user, ok := strings.CutPrefix(q, "user:"); ok {
+		return user != "" && actor.GatewayUser == user
+	}
+	return strings.Contains(strings.ToLower(actor.GatewayUser+" "+actor.TokenID+" "+text), q)
+}
+
+func trafficQuery(query string) string {
+	// Identity subjects are case-sensitive. Free text and public token IDs are not.
+	if strings.HasPrefix(query, "user:") {
+		return query
+	}
+	return strings.ToLower(query)
+}
+
 func filterFindings(rows []FindingRow, f Filters) []FindingRow {
 	var out []FindingRow
-	q := strings.ToLower(f.Query)
+	q := trafficQuery(f.Query)
 	for _, row := range rows {
 		if f.Severity != "" && row.EffectiveSeverity != f.Severity {
 			continue
@@ -424,7 +445,7 @@ func filterFindings(rows []FindingRow, f Filters) []FindingRow {
 		if f.Review != "" && row.ReviewStatus != f.Review {
 			continue
 		}
-		if q != "" && !strings.Contains(strings.ToLower(row.RuleName+" "+row.Source+" "+row.Snippet), q) {
+		if q != "" && !matchesTrafficQuery(q, row.Attribution, row.RuleName+" "+row.Source+" "+row.Snippet) {
 			continue
 		}
 		out = append(out, row)
@@ -437,7 +458,7 @@ func filterFindings(rows []FindingRow, f Filters) []FindingRow {
 
 func filterSessions(rows []SessionRow, f Filters) []SessionRow {
 	var out []SessionRow
-	q := strings.ToLower(f.Query)
+	q := trafficQuery(f.Query)
 	for _, row := range rows {
 		if f.Provider != "" && row.Provider != f.Provider {
 			continue
@@ -448,7 +469,7 @@ func filterSessions(rows []SessionRow, f Filters) []SessionRow {
 		if f.Blocked == "false" && row.Blocked {
 			continue
 		}
-		if q != "" && !strings.Contains(strings.ToLower(row.ID+" "+row.Model+" "+row.ShortPreview), q) {
+		if q != "" && !matchesTrafficQuery(q, row.Attribution, row.ID+" "+row.Model+" "+row.ShortPreview) {
 			continue
 		}
 		out = append(out, row)

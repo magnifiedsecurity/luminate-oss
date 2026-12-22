@@ -184,6 +184,19 @@
     main { max-width: 1320px; margin: 0 auto; padding: 24px 24px 56px; width: 100%; }
     .grid { display: grid; gap: 14px; }
     .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    @media (min-width: 1081px) {
+      .stats-with-users { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    }
+    @media (min-width: 521px) and (max-width: 1080px) {
+      .stats-with-users .stat-users { grid-column: 1 / -1; }
+    }
+    .stat-users { color: var(--text); }
+    .stat-users:hover { border-color: var(--blue); text-decoration: none; }
+    .stat-users .hint span { color: var(--blue); white-space: nowrap; }
+    .users-table { min-width: 660px; font-variant-numeric: tabular-nums; }
+    .users-table td { vertical-align: middle; }
+    .users-table td:first-child { max-width: 320px; overflow-wrap: anywhere; }
+    .users-search { max-width: 480px; margin: 0 0 16px; }
     .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .panel {
       position: relative; background: var(--panel);
@@ -367,6 +380,10 @@
     .findings-table th:nth-child(4) { width: 220px; }
     .findings-table th:nth-child(5) { width: 110px; }
     .findings-table th:nth-child(6) { width: 90px; }
+    .findings-table.personal-findings th:nth-child(1) { width: 108px; }
+    .findings-table.personal-findings th:nth-child(3) { width: 220px; }
+    .findings-table.personal-findings th:nth-child(4) { width: 110px; }
+    .findings-table.personal-findings th:nth-child(5) { width: auto; }
     .requests-table th:nth-child(1) { width: 108px; }
     .requests-table th:nth-child(2) { width: 180px; }
     .requests-table th:nth-child(3) { width: 170px; }
@@ -408,6 +425,12 @@
     .evidence-preview { display: block; max-height: 4.65em; font-size: 13px; }
     .session-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
     a.evidence-preview:hover, a.session-preview:hover { color: var(--blue); text-decoration: none; }
+    .token-settings { display: grid; gap: 16px; max-width: 900px; margin: 0 auto; overflow-wrap: anywhere; }
+    .token-settings .panel { min-width: 0; }
+    .token-controls { display: flex; align-items: stretch; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+    .token-controls input { min-width: 0; flex: 1 1 300px; }
+    .token-reveal { border-color: var(--blue); }
+    .gateway-account { font-size: 12px; overflow-wrap: anywhere; white-space: normal; margin-top: 4px; }
     .row-context { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 9px; color: var(--muted); font-size: 11px; }
     .flow-chip { display: inline-flex; align-items: center; min-height: 20px; padding: 2px 6px; border-radius: 6px; color: var(--text); background: color-mix(in srgb, var(--text) 5.5%, transparent); border: 1px solid var(--line); font-weight: 650; }
     .endpoint { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
@@ -416,6 +439,7 @@
     .activity-lines { display: grid; gap: 3px; color: var(--muted); font-size: 11.5px; }
     .activity-lines strong { color: var(--text); font-weight: 700; }
     .muted { color: var(--muted); }
+    .page-footer { margin-top: 16px; text-align: center; }
     .badge { display: inline-flex; align-items: center; white-space: nowrap; overflow-wrap: normal; word-break: keep-all; border-radius: 999px; padding: 3px 9px; font-size: 11.5px; font-weight: 700; letter-spacing: 0; background: var(--panel-2); color: var(--text); border: 1px solid var(--line-strong); }
     .badge.critical, .badge.blocked, .badge.block { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); border-color: color-mix(in srgb, var(--red) 44%, transparent); }
     .badge.high { background: color-mix(in srgb, var(--red-2) 16%, transparent); color: var(--red-2); border-color: color-mix(in srgb, var(--red-2) 42%, transparent); }
@@ -461,7 +485,7 @@
       .quality-intro { flex-direction: column; }
     }
     @media (max-width: 520px) {
-      .account-name { display: none; }
+      .account-name, .topbar-actions .badge { display: none; }
       main { padding: 16px 14px 40px; }
       .topbar { padding: 12px 14px; }
       .stats { grid-template-columns: 1fr; }
@@ -496,15 +520,25 @@
           Sessions
         </a>
         <div class="nav-section-label">Configure</div>
+        {{if .Admin}}
+        <a class="{{if eq .Active "users"}}active{{end}}" href="/users">
+          {{template "users_icon"}}
+          Users
+        </a>
         <a class="{{if eq .Active "rules"}}active{{end}}" href="/rules">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.04 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.96 19a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.04H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.96a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.04-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.04 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1.04H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15Z"></path></svg>
           Rules
+        </a>
+        {{end}}
+        <a class="{{if eq .Active "tokens"}}active{{end}}" href="/tokens">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="5"></circle><path d="M11.5 11.5 21 2m-4 4 3 3m-6 0 2 2"></path></svg>
+          Tokens
         </a>
       </nav>
       <div class="rail-foot">
         <div class="rail-status">
           <span class="live-dot"></span>
-          <span class="rail-status-copy"><strong>Monitoring active</strong><span>{{len .Snap.Providers}} provider{{if ne (len .Snap.Providers) 1}}s{{end}} connected</span></span>
+          <span class="rail-status-copy"><strong>Monitoring active</strong><span>{{len .Snap.Providers}} provider{{if ne (len .Snap.Providers) 1}}s{{end}} {{if .Admin}}connected{{else}}in your traffic{{end}}</span></span>
         </div>
       </div>
     </aside>
@@ -517,6 +551,7 @@
         <div class="topbar-actions">
           {{if .Username}}
           <form method="post" action="/logout" style="display:flex; align-items:center; gap:8px; margin:0">
+            <span class="badge">{{if .Admin}}Admin{{else}}User{{end}}</span>
             <span class="muted account-name" title="{{.Username}}">{{.Username}}</span>
             <input type="hidden" name="csrf" value="{{.CSRFToken}}">
             <button type="submit">Sign out</button>
@@ -539,7 +574,7 @@
 {{end}}
 
 {{define "foot"}}
-        <p class="muted">Updated {{.Snap.GeneratedAt}} UTC. Data is read from the gateway store. Rule changes apply without a restart.</p>
+        <footer class="muted page-footer">Updated {{.Snap.GeneratedAt}} UTC. {{if .Admin}}Data is read from the gateway store. Rule changes apply without a restart.{{else}}Showing only traffic from your personal tokens.{{end}}</footer>
       </main>
     </div>
   </div>
@@ -600,15 +635,131 @@
   {{end}}
 {{end}}
 
+{{define "users_icon"}}
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2 20v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 4 5v1"></path></svg>
+{{end}}
+
+{{define "users_table"}}
+  <div class="table-wrap">
+    <table class="users-table">
+      <thead><tr><th>Account</th><th>Sign-in</th><th>Sessions</th><th>Findings</th>{{if eq .Active "users"}}<th>Active tokens</th>{{end}}<th>Last inspection</th></tr></thead>
+      <tbody>
+        {{range .Users}}
+        <tr>
+          <td class="mono">{{.Account}}</td>
+          <td><span class="badge">{{.Provider}}</span></td>
+          <td><a href="/requests?q=user:{{.Account}}" aria-label="Sessions for {{.Account}}">{{.Sessions}}</a></td>
+          <td><a href="/findings?q=user:{{.Account}}" aria-label="Findings for {{.Account}}">{{.Findings}}</a></td>
+          {{if eq $.Active "users"}}<td><a href="/tokens?user={{.Account}}" aria-label="Tokens for {{.Account}}">{{index $.TokenCounts .Account}}</a></td>{{end}}
+          <td class="muted">{{if .LastActivity}}{{.LastActivity}}{{else}}No activity{{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+{{end}}
+
+{{define "users"}}
+{{template "head" .}}
+  <section class="panel">
+    <div class="chart-heading">
+      <div><h2>Approved accounts ({{len .Snap.Users}})</h2>
+        <div class="chart-kicker">GitHub and Google accounts with dashboard access. Activity covers retained inspections across all providers.</div>
+      </div>
+    </div>
+    {{if .Snap.Users}}
+      <form class="filters-search users-search" action="/users" method="get">
+        <input type="search" name="q" value="{{.Filters.Query}}" aria-label="Search accounts" placeholder="Search by provider or account ID">
+        <button class="small-button" type="submit">Search</button>
+        {{if .Filters.Query}}<a class="action-link" href="/users">Clear</a>{{end}}
+      </form>
+      {{if .Users}}{{template "users_table" .}}{{else}}<div class="empty">No matching accounts.</div>{{end}}
+    {{else}}
+      <div class="empty">No users yet. Add approved GitHub or Google IDs to the dashboard allowlists and recreate the dashboard service.</div>
+    {{end}}
+  </section>
+{{template "foot" .}}
+{{end}}
+
+{{define "tokens"}}
+{{template "head" .}}
+  <div class="token-settings">
+    {{if .NewToken}}
+    <section class="panel token-reveal">
+      <h2>Copy your token now</h2>
+      <p>This is the only time the secret is shown. Store it in your client’s secret manager.</p>
+      <div class="token-controls">
+        <input id="new-token" type="text" class="mono" readonly autocomplete="off" aria-label="New token" value="{{.NewToken}}">
+        <button class="small-button" type="button" id="copy-token" hidden>Copy token</button>
+      </div>
+      <div class="toolbar"><a href="/tokens">Done</a><span class="muted" role="status" id="copy-status"></span></div>
+    </section>
+    {{end}}
+    <section class="panel">
+      <h2>Personal tokens</h2>
+      <p>Requests and findings are attributed to <strong class="mono">{{.TokenOwner}}</strong>. Create a separate token for each client so you can revoke it independently.</p>
+      <form action="/tokens" method="post">
+        <input type="hidden" name="csrf" value="{{.CSRFToken}}">
+        <input type="hidden" name="action" value="create">
+        <label for="token-name">Token name</label>
+        <div class="token-controls">
+          <input name="name" id="token-name" placeholder="Work laptop" required maxlength="64" autocomplete="off">
+          <button class="small-button" type="submit">Generate token</button>
+        </div>
+      </form>
+      <p class="muted">Tokens expire after 90 days. Use the token as <code>LUMINATE_AUTH_TOKEN</code> in your client or send <code>Proxy-Authorization: Bearer &lt;token&gt;</code>. Keep your provider API key separate.</p>
+    </section>
+    <section class="panel">
+      <h2>Active tokens ({{len .Tokens}})</h2>
+      {{if .TokenFilter}}<p>Showing tokens for <strong class="mono">{{.TokenFilter}}</strong> · <a href="/tokens">Show all accounts</a></p>{{end}}
+      {{if .Admin}}<p class="muted">You can revoke any account’s token. Clients using it will lose access immediately.</p>{{end}}
+      {{if .Tokens}}
+      <div class="table-wrap">
+        <table>
+          <thead><tr>{{if .Admin}}<th>Account</th>{{end}}<th>Client / token ID</th><th>Created (UTC)</th><th>Expires (UTC)</th><th>Access</th></tr></thead>
+          <tbody>
+            {{range .Tokens}}
+            <tr>
+              {{if $.Admin}}<td class="mono">{{.GatewayUser}}</td>{{end}}
+              <td><strong>{{.Name}}</strong><div class="mono muted">{{.TokenID}}</div><a href="/requests?q=token:{{.TokenID}}">Sessions</a> · <a href="/findings?q=token:{{.TokenID}}">Findings</a></td>
+              <td>{{.Created.Format "2006-01-02"}}</td><td>{{.Expires.Format "2006-01-02"}}</td>
+              <td>
+                <form method="post" action="/tokens" class="revoke-token" data-owner="{{.GatewayUser}}" data-name="{{.Name}}">
+                  <input type="hidden" name="csrf" value="{{$.CSRFToken}}">
+                  <input type="hidden" name="action" value="revoke">
+                  <input type="hidden" name="id" value="{{.TokenID}}">
+                  <button type="submit" class="small-button danger-button" aria-label="Revoke {{.Name}} for {{.GatewayUser}}">Revoke</button>
+                </form>
+              </td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{else}}<p class="muted">No active tokens.</p>{{end}}
+    </section>
+  </div>
+{{template "foot" .}}
+{{end}}
+
+{{define "gateway_account"}}
+  <div class="gateway-account muted">{{if .GatewayUser}}{{.GatewayUser}}{{else}}Unattributed{{end}}</div>
+{{end}}
+
+{{define "gateway_details"}}
+  <dt>Gateway account</dt><dd>{{if .GatewayUser}}{{.GatewayUser}}{{else}}Unattributed{{end}}</dd>
+  {{if .TokenID}}<dt>Token ID</dt><dd class="mono">{{.TokenID}}</dd>{{end}}
+{{end}}
+
 {{define "dashboard"}}
 {{template "head" .}}
   <div class="dashboard-heading">
     <div>
       <div class="eyebrow">Overview</div>
-      <p class="dashboard-subtitle">A live view of inspected AI traffic, policy findings, and enforcement activity.</p>
+      <p class="dashboard-subtitle">{{if .Admin}}A live view of inspected AI traffic, policy findings, and enforcement activity.{{else}}Your inspected AI traffic, findings and sessions across all your personal tokens.{{if not .Snap.Stats.TotalRequests}} To see your first session, <a href="/tokens">create a token</a> and use it in your model client.{{end}}{{end}}</p>
     </div>
   </div>
-  <section class="grid stats">
+  <section class="grid stats{{if .Admin}} stats-with-users{{end}}">
     <div class="panel stat stat--find">
       <div class="stat-top"><div class="label">Total findings</div><div class="stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3.5 7v5c0 4.8 3.5 7.7 8.5 9 5-1.3 8.5-4.2 8.5-9V7L12 3Z"></path><path d="M12 8v5M12 16.5h.01"></path></svg></div></div>
       <div class="value">{{.Snap.Stats.TotalFindings}}</div>
@@ -629,6 +780,13 @@
       <div class="value">{{.Snap.Stats.TotalBytesText}}</div>
       <div class="hint">Across all recorded inspections</div>
     </div>
+    {{if .Admin}}
+    <a class="panel stat stat-users" href="/users">
+      <div class="stat-top"><div class="label">Users</div><div class="stat-icon">{{template "users_icon"}}</div></div>
+      <div class="value">{{len .Snap.Users}}</div>
+      <div class="hint">{{.Snap.UsersWithTraffic}} with activity · <span>View all</span></div>
+    </a>
+    {{end}}
   </section>
 
   <section class="grid charts-primary" style="margin-top: 14px;">
@@ -668,10 +826,20 @@
     </div>
   </section>
 
+  {{if and .Admin .Users}}
+  <section class="panel breakdown-grid">
+    <div class="chart-heading">
+      <div><h2>Recent user activity</h2><div class="chart-kicker">Approved accounts ordered by last inspection</div></div>
+      <a class="action-link" href="/users">View all users</a>
+    </div>
+    {{template "users_table" .}}
+  </section>
+  {{end}}
+
   <section class="panel quality-panel">
     <div class="quality-intro">
       <div><div class="eyebrow">Signal quality</div><h2>False-positive analysis</h2></div>
-      <div class="quality-note">Verified false-positive rate uses analyst reviews. False-positive feedback learns the exact fingerprint and suppresses future occurrences of it for every rule action, including block and redact.</div>
+      <div class="quality-note">{{if .Admin}}Verified false-positive rate uses analyst reviews. False-positive feedback learns the exact fingerprint and suppresses future occurrences of it for every rule action, including block and redact.{{else}}These statistics cover your findings. An administrator reviews findings and marks false positives.{{end}}</div>
     </div>
     <div class="quality-grid">
       <div class="quality-metric">
@@ -703,7 +871,7 @@
   </section>
 
   <section class="panel" style="margin-top: 14px;">
-    <div class="chart-heading"><div><h2>Recurring signal hotspots</h2><div class="chart-kicker">Rules ranked by repeated fingerprints—the best starting point for noise tuning</div></div></div>
+    <div class="chart-heading"><div><h2>Recurring signal hotspots</h2><div class="chart-kicker">Rules ranked by repeated fingerprints</div></div></div>
     {{if .Snap.NoisyRules}}
       <div class="table-wrap">
         <table class="noise-table">
@@ -747,7 +915,7 @@
               <tr>
                 <td class="muted">{{.DisplayTime}}</td>
                 <td><span class="badge {{.EffectiveSeverityClass}}">{{.EffectiveSeverity}}</span></td>
-                <td><a href="/findings/{{.ID}}">{{.RuleName}}</a><div class="muted">{{.Provider}}</div></td>
+                <td><a href="/findings/{{.ID}}">{{.RuleName}}</a><div class="muted">{{.Provider}}</div>{{template "gateway_account" .}}</td>
                 <td><span class="flow-chip">{{.Flow}}</span><div class="muted endpoint">{{.Endpoint}}</div></td>
               </tr>
             {{end}}
@@ -765,7 +933,7 @@
               <tr>
                 <td class="muted">{{.DisplayTime}}</td>
                 <td><span class="badge {{.StatusClass}}">{{if .Blocked}}blocked{{else if .FindingCount}}flagged{{else}}clean{{end}}</span></td>
-                <td><a href="{{.URL}}">{{.FindingCount}}</a><div class="muted">{{.Provider}}</div></td>
+                <td><a href="{{.URL}}">{{.FindingCount}}</a><div class="muted">{{.Provider}}</div>{{template "gateway_account" .}}</td>
                 <td class="mono">{{.ID}}</td>
               </tr>
             {{end}}
@@ -1120,7 +1288,7 @@
       </label>
       <label>Search
         <div class="filters-search">
-          <input name="q" value="{{.Filters.Query}}" placeholder="Search findings">
+          <input name="q" value="{{.Filters.Query}}" placeholder="Rule, account, token ID or evidence">
           <button type="submit" class="small-button">Apply</button>
         </div>
       </label>
@@ -1129,6 +1297,7 @@
   </div>
   <div class="panel">
     {{if .Findings}}
+      {{if .Admin}}
       <div class="bulk-actions">
         <label class="check-label"><input type="checkbox" id="select-findings"> Select all</label>
         <form id="bulk-findings" class="bulk-form" method="post" action="/findings/bulk">
@@ -1142,17 +1311,19 @@
           <button type="submit" class="small-button">Apply</button>
         </form>
       </div>
+      {{end}}
       <div class="table-wrap">
-      <table class="data-table findings-table">
-        <thead><tr><th>Select</th><th>Time</th><th>Provider</th><th>Finding</th><th>Status</th><th>Review</th><th>Evidence</th></tr></thead>
+      <table class="data-table findings-table{{if not .Admin}} personal-findings{{end}}">
+        <thead><tr>{{if .Admin}}<th>Select</th>{{end}}<th>Time</th><th>Provider</th><th>Finding</th><th>Status</th>{{if .Admin}}<th>Review</th>{{end}}<th>Evidence</th></tr></thead>
         <tbody>
           {{range .Findings}}
             <tr>
-              <td class="select-cell"><input class="finding-check" form="bulk-findings" type="checkbox" name="selected_finding" value="{{.Provider}}|{{.ID}}" aria-label="Select {{.RuleName}}"></td>
+              {{if $.Admin}}<td class="select-cell"><input class="finding-check" form="bulk-findings" type="checkbox" name="selected_finding" value="{{.Provider}}|{{.ID}}" aria-label="Select {{.RuleName}}"></td>{{end}}
               <td class="muted">{{.DisplayTime}}</td>
-              <td><span class="context-primary">{{.Provider}}</span></td>
+              <td><span class="context-primary">{{.Provider}}</span>{{template "gateway_account" .}}</td>
               <td><a class="finding-title" href="/findings/{{.ID}}?return_to={{urlquery $.ReturnTo}}">{{.RuleName}}</a><div class="finding-badges"><span class="badge {{.EffectiveSeverityClass}}">{{.EffectiveSeverity}}</span><span class="badge {{.ActionClass}}">{{.Action}}</span><span class="badge confidence {{.ConfidenceClass}}">{{.Confidence}}</span></div></td>
               <td><span class="badge {{.ReviewStatus}}">{{if eq .ReviewStatus "false_positive"}}false positive{{else}}{{.ReviewStatus}}{{end}}</span></td>
+              {{if $.Admin}}
               <td>
                 <form class="quick-review" method="post" action="/findings/{{.ID}}">
                   <input type="hidden" name="csrf" value="{{$.CSRFToken}}">
@@ -1166,6 +1337,7 @@
                   </button>
                 </form>
               </td>
+              {{end}}
               <td><a class="evidence-preview" href="/findings/{{.ID}}?return_to={{urlquery $.ReturnTo}}">{{.ShortSnippet}}</a><div class="row-context"><span class="flow-chip">{{.Flow}}</span><span class="endpoint">{{.Endpoint}}</span>{{if .RequestLinked}}<a href="{{.RequestURL}}&amp;return_to={{urlquery $.ReturnTo}}">View inspection</a>{{end}}</div></td>
             </tr>
           {{end}}
@@ -1185,11 +1357,12 @@
       <dl class="detail">
         <dt>ID</dt><dd class="mono">{{.ID}}</dd>
         <dt>Provider</dt><dd>{{.Provider}}</dd>
+        {{template "gateway_details" .}}
         <dt>Created</dt><dd>{{.DisplayTime}}</dd>
         <dt>Severity</dt><dd><span class="badge {{.EffectiveSeverityClass}}">{{.EffectiveSeverity}}</span><span class="muted"> rule: {{.Severity}}</span></dd>
         <dt>Action</dt><dd><span class="badge {{.ActionClass}}">{{.Action}}</span></dd>
         <dt>Confidence</dt><dd><span class="badge confidence {{.ConfidenceClass}}">{{.Confidence}}</span></dd>
-        <dt>Review</dt><dd><span class="badge {{.ReviewStatus}}">{{if eq .ReviewStatus "false_positive"}}false positive{{else}}{{.ReviewStatus}}{{end}}</span>{{if .ReviewedAt}}<span class="muted"> {{.ReviewedAt}} by {{.ReviewedBy}}</span>{{end}}</dd>
+        <dt>Review</dt><dd><span class="badge {{.ReviewStatus}}">{{if eq .ReviewStatus "false_positive"}}false positive{{else}}{{.ReviewStatus}}{{end}}</span>{{if .ReviewedAt}}<span class="muted"> {{.ReviewedAt}}{{if $.Admin}} by {{.ReviewedBy}}{{end}}</span>{{end}}</dd>
         <dt>Category</dt><dd>{{.Category}}</dd>
         <dt>Reason</dt><dd>{{.Reason}}</dd>
         <dt>Fingerprint</dt><dd class="mono">{{.Fingerprint}}</dd>
@@ -1198,6 +1371,7 @@
         <dt>Traffic</dt><dd><span class="flow-chip">{{.Flow}}</span> <span class="endpoint">{{.Endpoint}}</span></dd>
         <dt>Request</dt><dd>{{if .RequestLinked}}<a href="{{.RequestURL}}{{if $.ReturnTo}}&amp;return_to={{urlquery $.ReturnTo}}{{end}}">View source request</a>{{else}}<span class="muted">No request link available.</span>{{end}}</dd>
       </dl>
+      {{if $.Admin}}
       <div class="review-card">
         <h3>Analyst disposition</h3>
         <p class="muted">False-positive feedback suppresses future occurrences of this exact fingerprint, regardless of the rule's action — including block and redact.</p>
@@ -1210,6 +1384,7 @@
           <button class="small-button review-reset" type="submit" name="review_status" value="unreviewed">Clear review</button>
         </form>
       </div>
+      {{end}}
       {{if .RequestLinked}}<div class="toolbar"><a class="action-link" href="{{.RequestURL}}{{if $.ReturnTo}}&amp;return_to={{urlquery $.ReturnTo}}{{end}}">View Source Request</a></div>{{end}}
       {{if $.RelatedFindings}}
         <h3>Other Findings On This Request</h3>
@@ -1248,7 +1423,7 @@
       </label>
       <label>Search
         <div class="filters-search">
-          <input name="q" value="{{.Filters.Query}}" placeholder="Search sessions">
+          <input name="q" value="{{.Filters.Query}}" placeholder="Session, account, token ID or model">
           <button type="submit" class="small-button">Apply</button>
         </div>
       </label>
@@ -1265,7 +1440,7 @@
             <tr>
               <td class="muted">{{.DisplayTime}}</td>
               <td><a class="session-link" href="{{.URL}}&amp;return_to={{urlquery $.ReturnTo}}" title="{{.ID}}">{{.ID}}</a></td>
-              <td><div class="context-primary">{{.Provider}}</div><div class="muted">{{if .Model}}{{.Model}}{{else}}Model unavailable{{end}}</div></td>
+              <td><div class="context-primary">{{.Provider}}</div>{{template "gateway_account" .}}<div class="muted">{{if .Model}}{{.Model}}{{else}}Model unavailable{{end}}</div></td>
               <td><div class="activity-lines"><span><strong>{{.TransactionCount}}</strong> transactions · <strong>{{.InspectionCount}}</strong> inspections</span><span><strong>{{.FindingCount}}</strong> findings · {{.DataSizeText}}</span></div></td>
               <td><span class="badge {{.StatusClass}}">{{if .Blocked}}blocked{{else if .FindingCount}}flagged{{else}}clean{{end}}</span></td>
               <td><a class="session-preview" href="{{.URL}}&amp;return_to={{urlquery $.ReturnTo}}">{{.ShortPreview}}</a></td>
@@ -1295,6 +1470,7 @@
       <dl class="detail">
         <dt>Session ID</dt><dd class="mono">{{.ID}}</dd>
         <dt>Provider</dt><dd>{{.Provider}}</dd>
+        {{template "gateway_details" .}}
         <dt>Model</dt><dd>{{if .Model}}{{.Model}}{{else}}n/a{{end}}</dd>
         <dt>Last Activity</dt><dd>{{.DisplayTime}}</dd>
         <dt>Status</dt><dd><span class="badge {{.StatusClass}}">{{if .Blocked}}blocked{{else if .FindingCount}}flagged{{else}}clean{{end}}</span></dd>
@@ -1347,6 +1523,7 @@
       <dl class="detail">
         <dt>Session ID</dt><dd class="mono">{{.ID}}</dd>
         <dt>Provider</dt><dd>{{.Provider}}</dd>
+        {{template "gateway_details" .}}
         <dt>Model</dt><dd>{{if .Model}}{{.Model}}{{else}}n/a{{end}}</dd>
         <dt>Last Activity</dt><dd>{{.DisplayTime}}</dd>
       </dl>
@@ -1397,6 +1574,7 @@
       <dl class="detail">
         <dt>ID</dt><dd class="mono">{{.ID}}</dd>
         <dt>Provider</dt><dd>{{.Provider}}</dd>
+        {{template "gateway_details" .}}
         <dt>Transaction</dt><dd class="mono">{{if .TransactionID}}{{.TransactionID}}{{else}}n/a{{end}}</dd>
         <dt>Session</dt><dd class="mono">{{if .SessionURL}}<a href="{{.SessionURL}}{{if $.ReturnTo}}&amp;return_to={{urlquery $.ReturnTo}}{{end}}">{{.SessionID}}</a>{{else}}n/a{{end}}</dd>
         {{if .ParentResponseID}}<dt>Parent Response</dt><dd class="mono">{{.ParentResponseID}}</dd>{{end}}

@@ -29,7 +29,7 @@ func BenchmarkDashboardNavigation(b *testing.B) {
 		b.Fatal(err)
 	}
 	srv := newServer(Options{Stores: []StoreRef{{Name: "test", Path: dir}}})
-	h := srv.routes()
+	h := srv.adminRoutesForTest()
 	if len(srv.snapshot().Requests) != 64 {
 		b.Fatal("missing requests")
 	}

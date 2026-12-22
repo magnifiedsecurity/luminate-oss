@@ -18,9 +18,12 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"luminate/internal/store"
 )
 
 type Options struct {
+	Tokens          *store.GatewayTokens
 	Addr            string
 	Username        string
 	Password        string
@@ -53,6 +56,9 @@ func OptionsFromEnv() (Options, error) {
 	if user == "" || strings.TrimSpace(pass) == "" || pass == "replace-with-a-separate-long-random-password" {
 		return Options{}, errors.New("LUMINATE_UI_USERNAME and LUMINATE_UI_PASSWORD are required")
 	}
+	if strings.Contains(user, ":") {
+		return Options{}, errors.New("LUMINATE_UI_USERNAME cannot contain a colon")
+	}
 	// Use operator configuration, never untrusted forwarded headers, to decide
 	// whether cookies require HTTPS when TLS terminates at upstream nginx.
 	secure := strings.HasPrefix(strings.ToLower(envStr("LUMINATE_DASHBOARD_PUBLIC_URL", "")), "https://")
@@ -84,6 +90,11 @@ func ListenAndServe(opts Options) error {
 	}
 	if len(opts.Stores) == 0 {
 		return errors.New("at least one UI store is required")
+	}
+	if opts.Tokens != nil {
+		if err := opts.Tokens.Restrict(opts.tokenOwners()); err != nil {
+			return fmt.Errorf("load gateway tokens: %w", err)
+		}
 	}
 	srv := newServer(opts)
 

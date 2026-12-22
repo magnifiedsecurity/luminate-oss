@@ -28,3 +28,33 @@ wireSelectAll("select-findings", "finding-check");
     try { localStorage.setItem("luminate-theme", next); } catch (e) {}
   });
 })();
+
+(() => {
+  const token = document.getElementById("new-token");
+  const copy = document.getElementById("copy-token");
+  if (token && copy) {
+    copy.hidden = false;
+    copy.addEventListener("click", async () => {
+      const status = document.getElementById("copy-status");
+      try {
+        await navigator.clipboard.writeText(token.value);
+        status.textContent = "Token copied.";
+      } catch {
+        token.select();
+        status.textContent = "Use your browser’s Copy command.";
+      }
+    });
+    window.addEventListener("pagehide", () => {
+      token.value = "";
+      token.removeAttribute("value");
+    });
+  }
+  document.querySelectorAll(".revoke-token").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      const { owner, name } = form.dataset;
+      if (!window.confirm(`Revoke “${name}” for ${owner}? Clients using it will lose access immediately.`)) {
+        event.preventDefault();
+      }
+    });
+  });
+})();

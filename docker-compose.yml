@@ -29,7 +29,8 @@ services:
       LUMINATE_TRANSPORT: proxy
       LUMINATE_ADDR: "0.0.0.0:7080"
       LUMINATE_DB: /data/luminate
-      LUMINATE_AUTH_TOKEN: ${LUMINATE_AUTH_TOKEN:?run ./install.sh --route openai=https://api.openai.com}
+      LUMINATE_AUTH_TOKEN: ${LUMINATE_AUTH_TOKEN:-}
+      LUMINATE_REQUIRE_USER_TOKEN: ${LUMINATE_REQUIRE_USER_TOKEN:-false}
       LUMINATE_PROVIDER_ROUTES: ${LUMINATE_PROVIDER_ROUTES:-}
       LUMINATE_DEFAULT_PROVIDER: ${LUMINATE_DEFAULT_PROVIDER:-}
       LUMINATE_UNAUTHENTICATED_PROVIDERS: ${LUMINATE_UNAUTHENTICATED_PROVIDERS:-}
@@ -71,6 +72,7 @@ services:
         LUMINATE_COMMIT: ${LUMINATE_COMMIT:-unknown}
     environment:
       LUMINATE_TRANSPORT: ui
+      LUMINATE_DB: /data/luminate
       LUMINATE_UI_ADDR: "0.0.0.0:9090"
       LUMINATE_UI_USERNAME: ${LUMINATE_UI_USERNAME:?run ./install.sh --route openai=https://api.openai.com}
       LUMINATE_UI_PASSWORD: ${LUMINATE_UI_PASSWORD:?run ./install.sh --route openai=https://api.openai.com}

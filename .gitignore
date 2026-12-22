@@ -3,6 +3,8 @@
 # Local configuration and secrets
 .env
 .env.*
+gateway_tokens.json
+.gateway-tokens-*
 !.env.example
 
 # Go build and test output

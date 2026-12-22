@@ -107,6 +107,7 @@ func prepareTraffic(findings []Finding, request Request, sequence uint64) (traff
 		}
 		finding.ID = newID()
 		finding.RequestID = request.ID
+		finding.Attribution = request.Attribution
 		finding.CreatedAt = request.CreatedAt
 		finding.Snippet = strings.Clone(finding.Snippet)
 		finding.EvidenceBefore = strings.Clone(finding.EvidenceBefore)

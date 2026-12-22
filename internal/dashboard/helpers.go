@@ -53,8 +53,8 @@ func actorFromRequest(r *http.Request) string {
 	if r == nil {
 		return "unknown"
 	}
-	if user, ok := r.Context().Value(authenticatedUserKey{}).(string); ok {
-		return user
+	if user := currentUser(r); user.actor != "" {
+		return user.actor
 	}
 	if user, _, ok := r.BasicAuth(); ok && user != "" {
 		return user

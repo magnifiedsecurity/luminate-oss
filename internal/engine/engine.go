@@ -104,6 +104,7 @@ type InspectResult struct {
 // the bytes used for matching and redaction. Preview is display-only; callers
 // must set PreviewSet when an intentionally empty preview is meaningful.
 type InspectOptions struct {
+	Attribution      store.Attribution
 	Context          context.Context
 	Activities       []ActivitySpan
 	Enforce          bool
@@ -391,6 +392,7 @@ func (e *Engine) InspectWithOptions(data, source string, opts InspectOptions) (I
 		dataSize = opts.DataSize
 	}
 	req := store.Request{
+		Attribution:         opts.Attribution,
 		SchemaVersion:       opts.SchemaVersion,
 		Provider:            opts.Provider,
 		Source:              source,

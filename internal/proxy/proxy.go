@@ -37,6 +37,7 @@ import (
 
 	"luminate/internal/engine"
 	"luminate/internal/metrics"
+	"luminate/internal/store"
 )
 
 // Config configures the reverse-proxy core (not the listening server).
@@ -71,6 +72,7 @@ type Proxy struct {
 }
 
 type inspectionContext struct {
+	attribution      store.Attribution
 	transactionID    string
 	sessionID        string
 	model            string
@@ -182,7 +184,9 @@ func (px *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnsupportedMediaType, "encoded request bodies are not supported")
 		return
 	}
+	actor, _ := r.Context().Value(gatewayActorKey{}).(store.Attribution)
 	meta := inspectionContext{
+		attribution:   actor,
 		transactionID: trackingID(),
 		sessionID:     cleanSessionID(r.Header.Get("X-Luminate-Session-ID")),
 	}
@@ -202,7 +206,7 @@ func (px *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			meta.sessionID = view.meta.sessionID
 		}
 		if meta.sessionID == "" && meta.parentResponseID != "" {
-			meta.sessionID = px.sessionForResponse(meta.parentResponseID)
+			meta.sessionID = px.sessionForResponse(meta.responseKey(meta.parentResponseID))
 		}
 		if meta.sessionID == "" {
 			meta.sessionID = meta.transactionID
@@ -214,6 +218,7 @@ func (px *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Provider:         px.provider,
 			PreviewFunc:      lazyInspectionPreview(contentType, body, view),
 			DataSize:         len(body),
+			Attribution:      meta.attribution,
 			TransactionID:    meta.transactionID,
 			SessionID:        meta.sessionID,
 			ParentResponseID: meta.parentResponseID,
@@ -296,6 +301,7 @@ func (px *Proxy) modifyResponse(resp *http.Response) error {
 				PreviewFunc:      lazyInspectionPreview(ct, content, view),
 				DataSize:         total,
 				CaptureTruncated: truncated,
+				Attribution:      meta.attribution,
 				TransactionID:    meta.transactionID,
 				SessionID:        meta.sessionID,
 				ParentResponseID: meta.parentResponseID,
@@ -311,7 +317,7 @@ func (px *Proxy) modifyResponse(resp *http.Response) error {
 			if result.Redacted {
 				slog.Warn("[security] response redaction unavailable in tee stream mode", "source", source)
 			}
-			px.rememberResponseSession(responseID, meta.sessionID)
+			px.rememberResponseSession(meta.responseKey(responseID), meta.sessionID)
 		})
 		return nil
 	}
@@ -335,6 +341,7 @@ func (px *Proxy) modifyResponse(resp *http.Response) error {
 		Provider:         px.provider,
 		PreviewFunc:      lazyInspectionPreview(ct, body, view),
 		DataSize:         len(body),
+		Attribution:      meta.attribution,
 		TransactionID:    meta.transactionID,
 		SessionID:        meta.sessionID,
 		ParentResponseID: meta.parentResponseID,
@@ -346,7 +353,7 @@ func (px *Proxy) modifyResponse(resp *http.Response) error {
 		Format:           format,
 		Streamed:         streamed,
 	})
-	px.rememberResponseSession(responseID, meta.sessionID)
+	px.rememberResponseSession(meta.responseKey(responseID), meta.sessionID)
 	result.Redactions = view.rawRedactions(result.Redactions)
 	if inspectErr != nil && px.failClosed {
 		return fmt.Errorf("%w: %v", errInspectionUnavailable, inspectErr)
@@ -896,6 +903,13 @@ func identityEncoding(header http.Header) bool {
 		}
 	}
 	return true
+}
+
+func (m inspectionContext) responseKey(id string) string {
+	if id == "" {
+		return ""
+	}
+	return m.attribution.Scope() + "\x00" + id
 }
 
 func (px *Proxy) sessionForResponse(responseID string) string {

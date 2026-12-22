@@ -41,7 +41,7 @@ Usage:
 The configured upstream must support the selected client's API protocol.
 
 Options:
-  --token TOKEN       Gateway bearer token. Defaults to .env.
+  --token TOKEN       Personal or shared token. Defaults to LUMINATE_AUTH_TOKEN, then .env.
   --url URL           Gateway root URL. Defaults to LUMINATE_PUBLIC_URL.
   --host HOST         Gateway host when --url is absent (default: 127.0.0.1).
   --port PORT         Gateway port when --url is absent (default: 7080).
@@ -102,8 +102,16 @@ provider_url() {
 resolve_connection() {
   [ -n "$TOKEN" ] || TOKEN="${LUMINATE_AUTH_TOKEN:-}"
   [ -n "$TOKEN" ] || TOKEN="$(get_env_value LUMINATE_AUTH_TOKEN)"
+  case "${LUMINATE_REQUIRE_USER_TOKEN:-$(get_env_value LUMINATE_REQUIRE_USER_TOKEN)}" in
+    true|True|TRUE|t|T|1)
+      if [[ "$TOKEN" != lum_pat_* ]]; then
+        echo "error: set LUMINATE_AUTH_TOKEN to a personal token from the dashboard under Tokens" >&2
+        exit 1
+      fi
+      ;;
+  esac
   if [ -z "$TOKEN" ]; then
-    echo "error: no Luminate token found; run ./install.sh or pass --token" >&2
+    echo "error: set LUMINATE_AUTH_TOKEN or pass --token" >&2
     exit 1
   fi
   case "$TOKEN" in

@@ -8,26 +8,28 @@ import (
 )
 
 type Snapshot struct {
-	GeneratedAt    string
-	Stats          Stats
-	Findings       []FindingRow
-	Requests       []RequestRow
-	Sessions       []SessionRow
-	RuleRows       []RuleRow
-	RecentFindings []FindingRow
-	RecentRequests []RequestRow
-	RecentSessions []SessionRow
-	Providers      []string
-	Rules          []string
-	Errors         []string
-	SeverityBars   []Bar
-	ActionBars     []Bar
-	ProviderBars   []Bar
-	TopRules       []Bar
-	ConfidenceBars []Bar
-	CategoryBars   []Bar
-	NoisyRules     []NoiseRow
-	Timeline       []Bar
+	Users            []userRow
+	UsersWithTraffic int
+	GeneratedAt      string
+	Stats            Stats
+	Findings         []FindingRow
+	Requests         []RequestRow
+	Sessions         []SessionRow
+	RuleRows         []RuleRow
+	RecentFindings   []FindingRow
+	RecentRequests   []RequestRow
+	RecentSessions   []SessionRow
+	Providers        []string
+	Rules            []string
+	Errors           []string
+	SeverityBars     []Bar
+	ActionBars       []Bar
+	ProviderBars     []Bar
+	TopRules         []Bar
+	ConfidenceBars   []Bar
+	CategoryBars     []Bar
+	NoisyRules       []NoiseRow
+	Timeline         []Bar
 }
 
 type Stats struct {
@@ -64,6 +66,7 @@ type Stats struct {
 }
 
 type FindingRow struct {
+	store.Attribution
 	Provider               string
 	ID                     string
 	RuleID                 string
@@ -108,6 +111,7 @@ type FindingRow struct {
 }
 
 type RequestRow struct {
+	store.Attribution
 	Sequence              uint64
 	Provider              string
 	ID                    string
@@ -155,6 +159,7 @@ type TransactionRow struct {
 }
 
 type SessionRow struct {
+	store.Attribution
 	Provider          string
 	ID                string
 	URL               string
@@ -237,6 +242,13 @@ type Filters struct {
 }
 
 type pageData struct {
+	Users           []userRow
+	TokenCounts     map[string]int
+	TokenFilter     string
+	Admin           bool
+	Tokens          []store.GatewayToken
+	NewToken        string
+	TokenOwner      string
 	Username        string
 	Title           string
 	Active          string

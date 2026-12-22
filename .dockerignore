@@ -2,6 +2,8 @@
 .gitignore
 .env
 .env.*
+gateway_tokens.json
+.gateway-tokens-*
 .DS_Store
 .idea
 .vscode

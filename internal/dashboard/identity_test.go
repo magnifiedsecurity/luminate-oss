@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"luminate/internal/store"
 )
 
 func identityEnv(t *testing.T) {
@@ -110,6 +112,7 @@ func TestIdentitySignIn(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			opts.Tokens = store.NewGatewayTokens(t.TempDir())
 			p := &opts.providers[tc.index]
 			var challenge string
 			stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -176,6 +179,10 @@ func TestIdentitySignIn(t *testing.T) {
 			if session == nil {
 				t.Fatal("missing session")
 			}
+			if authRequest(h, "GET", "/rules", nil, session).Code != http.StatusForbidden {
+				t.Fatal("external account received administrator rights")
+			}
+			issueTokenInBrowser(t, s, session, p.Name+":42")
 			page := authRequest(h, "GET", "/", nil, session)
 			if page.Code != 200 || !strings.Contains(page.Body.String(), p.Name+":42") {
 				t.Fatal("dashboard lost identity")

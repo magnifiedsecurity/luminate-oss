@@ -1,8 +1,10 @@
 package dashboard
 
 import (
+	"maps"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 
@@ -71,7 +73,45 @@ func (s *server) loadSnapshot() Snapshot {
 	})
 	linkFindingsAndRequests(&snap)
 	snap.Sessions = buildSessions(snap.Requests)
+	snap.buildUsers(s.opts.providers)
+	snap.summarize()
+	return snap
+}
 
+// Start with an empty view so new global fields, rule definitions and store
+// diagnostics stay private. Linked findings and session members are already
+// partitioned by both owner and credential when the journal is loaded.
+func (all Snapshot) forAccount(actor string) Snapshot {
+	snap := Snapshot{GeneratedAt: all.GeneratedAt}
+	providers, rules := map[string]bool{}, map[string]bool{}
+	owned := func(a store.Attribution) bool {
+		return a.GatewayUser == actor && a.TokenID != ""
+	}
+	for i := range all.Findings {
+		if f := &all.Findings[i]; owned(f.Attribution) {
+			snap.Findings = append(snap.Findings, *f)
+			providers[f.Provider] = true
+			rules[f.RuleName] = true
+		}
+	}
+	for i := range all.Requests {
+		if req := &all.Requests[i]; owned(req.Attribution) {
+			snap.Requests = append(snap.Requests, *req)
+			providers[req.Provider] = true
+		}
+	}
+	for i := range all.Sessions {
+		if session := &all.Sessions[i]; owned(session.Attribution) {
+			snap.Sessions = append(snap.Sessions, *session)
+		}
+	}
+	snap.Providers = slices.Sorted(maps.Keys(providers))
+	snap.Rules = slices.Sorted(maps.Keys(rules))
+	snap.summarize()
+	return snap
+}
+
+func (snap *Snapshot) summarize() {
 	snap.RecentFindings = limitFindings(snap.Findings, 8)
 	snap.RecentRequests = limitRequests(snap.Requests, 8)
 	snap.RecentSessions = limitSessions(snap.Sessions, 8)
@@ -80,7 +120,7 @@ func (s *server) loadSnapshot() Snapshot {
 	snap.Stats.TotalBytesText = bytesText(snap.Stats.TotalBytes)
 	snap.Stats.FindingRate = ratioPercent(snap.Stats.RequestsWithHit, snap.Stats.TotalRequests)
 	snap.Stats.BlockRate = ratioPercent(snap.Stats.BlockedRequests, snap.Stats.TotalRequests)
-	buildFindingQuality(&snap)
+	buildFindingQuality(snap)
 	snap.SeverityBars = severityBars(mapCounts(snap.Findings, func(f FindingRow) string { return f.EffectiveSeverity }))
 	snap.ActionBars = countBars(mapCounts(snap.Findings, func(f FindingRow) string { return f.Action }), "action", "action")
 	snap.ProviderBars = countBars(mapCounts(snap.Findings, func(f FindingRow) string { return f.Provider }), "provider", "provider")
@@ -88,7 +128,6 @@ func (s *server) loadSnapshot() Snapshot {
 	snap.ConfidenceBars = countBars(mapCounts(snap.Findings, func(f FindingRow) string { return f.Confidence }), "confidence", "confidence")
 	snap.CategoryBars = countBars(mapCounts(snap.Findings, func(f FindingRow) string { return f.Category }), "category", "category")
 	snap.Timeline = timelineBars(snap.Findings, 14)
-	return snap
 }
 
 func linkFindingsAndRequests(snap *Snapshot) {
@@ -101,12 +140,16 @@ func linkFindingsAndRequests(snap *Snapshot) {
 	for i := range snap.Findings {
 		f := &snap.Findings[i]
 		if f.RequestID != "" {
-			if idx, ok := reqByProviderID[f.Provider+"\x00"+f.RequestID]; ok {
+			if idx, ok := reqByProviderID[f.Provider+"\x00"+f.RequestID]; ok && snap.Requests[idx].Attribution == f.Attribution {
 				f.RequestURL = requestFindingURL(snap.Requests[idx].ID, f.ID)
 				f.RequestLinked = true
 				snap.Requests[idx].Findings = append(snap.Requests[idx].Findings, *f)
 				continue
 			}
+		}
+		// Only legacy traffic can lack an explicit request link.
+		if f.GatewayUser != "" {
+			continue
 		}
 		if idx, ok := bestRequestForFinding(*f, snap.Requests); ok {
 			f.RequestID = snap.Requests[idx].ID
@@ -127,13 +170,16 @@ func linkFindingsAndRequests(snap *Snapshot) {
 	}
 }
 
-func sessionURL(provider, sessionID string) string {
+func sessionURL(provider, sessionID, scope string) string {
 	if sessionID == "" {
 		return ""
 	}
 	q := url.Values{}
 	q.Set("provider", provider)
 	q.Set("id", sessionID)
+	if scope != "" {
+		q.Set("scope", scope)
+	}
 	return "/sessions?" + q.Encode()
 }
 
@@ -141,7 +187,7 @@ func buildSessions(requests []RequestRow) []SessionRow {
 	groups, ids := combinedSessionGroups(requests)
 	for i := range requests {
 		requests[i].SessionID = ids[groups[i]]
-		requests[i].SessionURL = sessionURL(requests[i].Provider, requests[i].SessionID)
+		requests[i].SessionURL = sessionURL(requests[i].Provider, requests[i].SessionID, requests[i].Scope())
 	}
 	var sessions []SessionRow
 	indexes := map[string]int{}
@@ -151,12 +197,13 @@ func buildSessions(requests []RequestRow) []SessionRow {
 		if !ok {
 			idx = len(sessions)
 			indexes[key] = idx
-			sessionURLValue := sessionURL(req.Provider, ids[key])
+			sessionURLValue := req.SessionURL
 			traceURLValue := ""
 			if sessionURLValue != "" {
 				traceURLValue = sessionURLValue + "&view=trace"
 			}
 			sessions = append(sessions, SessionRow{
+				Attribution: req.Attribution,
 				Provider:    req.Provider,
 				ID:          ids[key],
 				URL:         sessionURLValue,
@@ -226,12 +273,15 @@ func combinedSessionGroups(requests []RequestRow) ([]string, map[string]string) 
 			uf.parent[right] = left
 		}
 	}
+	scope := func(req RequestRow) string {
+		return req.Provider + "\x00" + req.GatewayUser + "\x00" + req.TokenID + "\x00"
+	}
 	nodeFor := func(req RequestRow) string {
 		id := req.TransactionID
 		if id == "" {
 			id = req.ID
 		}
-		return req.Provider + "\x00txn\x00" + id
+		return scope(req) + "txn\x00" + id
 	}
 
 	responseOwners := make(map[string]string)
@@ -240,7 +290,7 @@ func combinedSessionGroups(requests []RequestRow) ([]string, map[string]string) 
 		node := nodeFor(req)
 		add(node)
 		if req.SessionID != "" {
-			key := req.Provider + "\x00session\x00" + req.SessionID
+			key := scope(req) + "session\x00" + req.SessionID
 			if owner := sessionOwners[key]; owner != "" {
 				join(node, owner)
 			} else {
@@ -248,14 +298,14 @@ func combinedSessionGroups(requests []RequestRow) ([]string, map[string]string) 
 			}
 		}
 		if req.ResponseID != "" {
-			responseOwners[req.Provider+"\x00"+req.ResponseID] = node
+			responseOwners[scope(req)+req.ResponseID] = node
 		}
 	}
 	for _, req := range requests {
 		if req.ParentResponseID == "" {
 			continue
 		}
-		if parent := responseOwners[req.Provider+"\x00"+req.ParentResponseID]; parent != "" {
+		if parent := responseOwners[scope(req)+req.ParentResponseID]; parent != "" {
 			join(nodeFor(req), parent)
 		}
 	}
@@ -354,7 +404,7 @@ func bestRequestForFinding(f FindingRow, requests []RequestRow) (int, bool) {
 	bestIdx := -1
 	bestDelta := time.Duration(1<<63 - 1)
 	for i, req := range requests {
-		if req.Provider != f.Provider || req.Source != f.Source {
+		if req.Provider != f.Provider || req.Source != f.Source || req.Attribution != f.Attribution {
 			continue
 		}
 		if !f.SortTime.IsZero() && !req.SortTime.IsZero() {

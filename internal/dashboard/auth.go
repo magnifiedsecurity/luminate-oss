@@ -24,6 +24,28 @@ const (
 
 type authenticatedUserKey struct{}
 
+// Only the configured password account can be an administrator. Its name
+// cannot contain the colon used to namespace provider identities.
+type dashboardUser struct {
+	actor string
+	admin bool
+}
+
+func currentUser(r *http.Request) dashboardUser {
+	user, _ := r.Context().Value(authenticatedUserKey{}).(dashboardUser)
+	return user
+}
+
+func adminOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !currentUser(r).admin {
+			http.Error(w, "administrator access required", http.StatusForbidden)
+			return
+		}
+		next(w, r)
+	}
+}
+
 type loginSession struct {
 	actor   string
 	expires time.Time
@@ -86,7 +108,12 @@ func (s *server) auth(next http.Handler) http.Handler {
 			}
 			return
 		}
-		r = r.WithContext(context.WithValue(r.Context(), authenticatedUserKey{}, actor))
+		user := dashboardUser{actor: actor, admin: actor == s.opts.Username && !strings.Contains(actor, ":")}
+		if !user.admin && !strings.HasPrefix(actor, "github:") && !strings.HasPrefix(actor, "google:") {
+			http.Error(w, "unrecognized account", http.StatusForbidden)
+			return
+		}
+		r = r.WithContext(context.WithValue(r.Context(), authenticatedUserKey{}, user))
 		next.ServeHTTP(w, r)
 	})
 }

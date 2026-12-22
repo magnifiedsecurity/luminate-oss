@@ -12,7 +12,7 @@ import (
 func TestFindingsUsesStaticCellHighlights(t *testing.T) {
 	server := newServer(Options{})
 	recorder := httptest.NewRecorder()
-	server.routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/findings", nil))
+	server.adminRoutesForTest().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/findings", nil))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", recorder.Code)
 	}
@@ -44,7 +44,7 @@ func TestFindingsRendersWithoutLoadingGate(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
-			server.routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, testCase.target, nil))
+			server.adminRoutesForTest().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, testCase.target, nil))
 			if recorder.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200", recorder.Code)
 			}
@@ -67,7 +67,7 @@ func TestEvidencePreviewUsesOrdinaryBlockClipping(t *testing.T) {
 	writeFindingsForTest(t, directory, []store.Finding{{ID: "evidence-test", RuleName: "example_rule", Snippet: snippet}})
 	server := newServer(Options{Stores: []StoreRef{{Name: "test", Path: directory}}})
 	recorder := httptest.NewRecorder()
-	server.routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/findings", nil))
+	server.adminRoutesForTest().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/findings", nil))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", recorder.Code)
 	}

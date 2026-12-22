@@ -46,6 +46,9 @@ func TestInstallSelectedServicesAndFailureStatus(t *testing.T) {
 			}
 			command := exec.Command("bash", filepath.Join(dir, "install.sh"), "--route", "openai=https://provider.invalid", "--token", "test-token", "--ui-password", "test-password", selected)
 			command.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "LUMINATE_TEST_COMMAND_LOG="+filepath.Join(dir, "commands.log"))
+			if service == "gateway" {
+				command.Env = append(command.Env, "LUMINATE_REQUIRE_USER_TOKEN=true")
+			}
 			if service == "build_failure" {
 				command.Env = append(command.Env, "LUMINATE_TEST_FAIL_BUILD=1")
 			}
@@ -76,6 +79,9 @@ func TestInstallSelectedServicesAndFailureStatus(t *testing.T) {
 			env, err := os.ReadFile(filepath.Join(dir, ".env"))
 			if err != nil || !strings.Contains(string(env), "LUMINATE_UI_BIND_HOST=10.20.30.40") || !strings.Contains(string(env), "LUMINATE_UI_COOKIE_SECURE=true") {
 				t.Fatalf("installer lost dashboard network/cookie settings: %v", err)
+			}
+			if service == "gateway" && (!strings.Contains(string(env), "LUMINATE_REQUIRE_USER_TOKEN='true'") || !strings.Contains(string(output), "Personal tokens only")) {
+				t.Fatal("installer did not persist or report personal token mode")
 			}
 			info, err := os.Stat(filepath.Join(dir, ".env"))
 			if err != nil || info.Mode().Perm() != 0600 {
@@ -144,5 +150,40 @@ func TestClientPrivateBackupsAndCodexName(t *testing.T) {
 		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0600 {
 			t.Errorf("unsafe client file permissions: %v, %v", info, err)
 		}
+	}
+}
+
+func TestPersonalTokenClientAndServerSettings(t *testing.T) {
+	dir := scriptFixture(t, "install.sh", "docker-compose.yml", "client.sh")
+	server := exec.Command("bash", filepath.Join(dir, "install.sh"), "--route", "demo=https://provider.invalid", "gateway")
+	server.Env = append(os.Environ(), "LUMINATE_AUTH_TOKEN=lum_pat_fixture")
+	if output, err := server.CombinedOutput(); err == nil || !strings.Contains(string(output), "use personal tokens with client.sh") {
+		t.Fatal("installer must reject personal credentials before writing server settings")
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".env")); !os.IsNotExist(err) {
+		t.Fatal("unexpected server settings file")
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("LUMINATE_REQUIRE_USER_TOKEN=true\nLUMINATE_AUTH_TOKEN=shared-fixture\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	settings := filepath.Join(dir, "settings.json")
+	configure := func(value string) error {
+		client := exec.Command("bash", filepath.Join(dir, "client.sh"), "--settings", settings, "claude")
+		client.Env = append(os.Environ(), "LUMINATE_AUTH_TOKEN="+value, "LUMINATE_REQUIRE_USER_TOKEN=")
+		return client.Run()
+	}
+	if err := configure(""); err == nil {
+		t.Fatal("client must not fall back to a disabled shared token")
+	}
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 is unavailable")
+	}
+	if err := configure("lum_pat_fixture"); err != nil {
+		t.Fatal(err)
+	}
+	config, err := os.ReadFile(settings)
+	if err != nil || !strings.Contains(string(config), "Bearer lum_pat_fixture") || strings.Contains(string(config), "shared-fixture") {
+		t.Fatal("client must use personal token supplied through environment")
 	}
 }

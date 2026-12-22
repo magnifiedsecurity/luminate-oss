@@ -41,7 +41,7 @@ Options:
   --scheme http|https      Public URL scheme; HTTPS also enables Secure dashboard cookies.
   --public-url URL         Exact public gateway URL.
   --dashboard-url URL      Browser-facing dashboard URL; HTTPS enables Secure cookies.
-  --token TOKEN            Gateway bearer token. Generated when absent.
+  --token TOKEN            Shared gateway token. Generated unless personal tokens are required.
   --ui-username USER       Dashboard username (default: admin).
   --ui-password PASSWORD   Dashboard password. Generated when absent.
   --mode observe|enforce   Enforce block rules (default) or observe.
@@ -371,6 +371,7 @@ UI_STORES="$(config_value LUMINATE_UI_STORES "")"
 PUBLIC_URL="$(config_value LUMINATE_PUBLIC_URL "")"
 DASHBOARD_URL="$(config_value LUMINATE_DASHBOARD_PUBLIC_URL "")"
 TOKEN="$(config_value LUMINATE_AUTH_TOKEN "")"
+REQUIRE_USER_TOKEN="$(config_value LUMINATE_REQUIRE_USER_TOKEN false)"
 UI_USERNAME="$(config_value LUMINATE_UI_USERNAME admin)"
 UI_PASSWORD="$(config_value LUMINATE_UI_PASSWORD "")"
 MODE="$(config_value LUMINATE_MODE enforce)"
@@ -473,7 +474,14 @@ case "$UI_USERNAME" in
     ;;
 esac
 
-[ -n "$TOKEN" ] || TOKEN="$(gen_token)"
+case "$REQUIRE_USER_TOKEN" in
+  true|True|TRUE|t|T|1) REQUIRE_USER_TOKEN=true ;;
+  false|False|FALSE|f|F|0) REQUIRE_USER_TOKEN=false ;;
+  *) echo "error: LUMINATE_REQUIRE_USER_TOKEN must be true or false" >&2; exit 1 ;;
+esac
+if [ "$REQUIRE_USER_TOKEN" = false ] && [ -z "$TOKEN" ]; then
+  TOKEN="$(gen_token)"
+fi
 [ -n "$UI_PASSWORD" ] || UI_PASSWORD="$(gen_token)"
 [ -n "$PUBLIC_URL" ] || PUBLIC_URL="$PUBLIC_SCHEME://$PUBLIC_HOST:$PORT"
 [ -n "$DASHBOARD_URL" ] || DASHBOARD_URL="$PUBLIC_SCHEME://$PUBLIC_HOST:$UI_PORT"
@@ -488,13 +496,14 @@ write_env() {
   if [ -f "$ENV_FILE" ]; then
     awk '
       /^# Managed by .*install\.sh/ { next }
-      /^(LUMINATE_AUTH_TOKEN|LUMINATE_BIND_HOST|LUMINATE_PUBLIC_HOST|LUMINATE_PUBLIC_SCHEME|LUMINATE_PORT|LUMINATE_UI_PORT|LUMINATE_UI_USERNAME|LUMINATE_UI_PASSWORD|LUMINATE_MODE|LUMINATE_REDACT_STORAGE|LUMINATE_REDACT_TRAFFIC|LUMINATE_STREAM_MODE|LUMINATE_RULE_PROFILE|LUMINATE_PROVIDER_ROUTES|LUMINATE_DEFAULT_PROVIDER|LUMINATE_UNAUTHENTICATED_PROVIDERS|LUMINATE_UI_STORES|LUMINATE_PUBLIC_URL|LUMINATE_DASHBOARD_PUBLIC_URL)=/ { next }
+      /^(LUMINATE_AUTH_TOKEN|LUMINATE_REQUIRE_USER_TOKEN|LUMINATE_BIND_HOST|LUMINATE_PUBLIC_HOST|LUMINATE_PUBLIC_SCHEME|LUMINATE_PORT|LUMINATE_UI_PORT|LUMINATE_UI_USERNAME|LUMINATE_UI_PASSWORD|LUMINATE_MODE|LUMINATE_REDACT_STORAGE|LUMINATE_REDACT_TRAFFIC|LUMINATE_STREAM_MODE|LUMINATE_RULE_PROFILE|LUMINATE_PROVIDER_ROUTES|LUMINATE_DEFAULT_PROVIDER|LUMINATE_UNAUTHENTICATED_PROVIDERS|LUMINATE_UI_STORES|LUMINATE_PUBLIC_URL|LUMINATE_DASHBOARD_PUBLIC_URL)=/ { next }
       { print }
     ' "$ENV_FILE" > "$tmp"
   fi
   {
     echo "# Managed by install.sh. Keep this file private."
     append_env LUMINATE_AUTH_TOKEN "$TOKEN"
+    append_env LUMINATE_REQUIRE_USER_TOKEN "$REQUIRE_USER_TOKEN"
     append_env LUMINATE_BIND_HOST "$BIND_HOST"
     append_env LUMINATE_PUBLIC_HOST "$PUBLIC_HOST"
     append_env LUMINATE_PUBLIC_SCHEME "$PUBLIC_SCHEME"
@@ -545,6 +554,10 @@ wait_health() {
 }
 
 deploy() {
+  if [[ "$TOKEN" == lum_pat_* ]]; then
+    echo "error: use personal tokens with client.sh and unset LUMINATE_AUTH_TOKEN before installing the server" >&2
+    exit 1
+  fi
   if [[ "$TOKEN" == replace-with-a-long-random-token || "$UI_PASSWORD" == replace-with-a-separate-long-random-password ]]; then
     echo "error: clear the example token and password in .env to generate private credentials" >&2
     exit 1
@@ -555,7 +568,6 @@ deploy() {
   echo "==> Deploying Luminate"
   echo "    providers: $(provider_list "$ROUTES")"
   [ -n "$DEFAULT_PROVIDER" ] && echo "    default provider: $DEFAULT_PROVIDER"
-  [ -n "$UNAUTHENTICATED_PROVIDERS" ] && echo "    no-auth providers: $UNAUTHENTICATED_PROVIDERS"
   echo "    mode: $MODE  profile: $RULE_PROFILE  storage: $REDACT  traffic: $REDACT_TRAFFIC"
   echo "    services: ${SELECTED_SERVICES[*]}"
   echo "    building the Luminate image"
@@ -571,9 +583,15 @@ deploy() {
   service_selected gateway && echo "  Gateway:   $PUBLIC_URL"
   service_selected dashboard && echo "  Dashboard: $DASHBOARD_URL"
   service_selected dashboard && echo "  Login:     $UI_USERNAME / <LUMINATE_UI_PASSWORD from .env>"
-  service_selected gateway && echo "  Auth:      Proxy-Authorization: Bearer <LUMINATE_AUTH_TOKEN from .env>"
+  if service_selected gateway; then
+    if [ "$REQUIRE_USER_TOKEN" = true ]; then
+      echo "  Auth:      Personal tokens only. Generate one in the dashboard under Tokens."
+    else
+      echo "  Auth:      Proxy-Authorization: Bearer <personal token or shared token from .env>"
+      [ -n "$UNAUTHENTICATED_PROVIDERS" ] && echo "  No auth:   $UNAUTHENTICATED_PROVIDERS"
+    fi
+  fi
   [ -n "$DEFAULT_PROVIDER" ] && service_selected gateway && echo "  Default:   $DEFAULT_PROVIDER handles unprefixed paths"
-  [ -n "$UNAUTHENTICATED_PROVIDERS" ] && service_selected gateway && echo "  No auth:   $UNAUTHENTICATED_PROVIDERS"
   service_selected gateway && echo "  Routes:    $PUBLIC_URL/<provider>/..."
   return 0
 }

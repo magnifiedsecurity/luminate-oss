@@ -39,6 +39,7 @@ type Rule struct {
 
 // Finding is a single detection result.
 type Finding struct {
+	Attribution
 	ID                string `json:"id"`
 	RequestID         string `json:"request_id,omitempty"`
 	RuleID            string `json:"rule_id"`
@@ -86,6 +87,7 @@ type FindingFilter struct {
 
 // Request records metadata and a preview of inspected proxy traffic.
 type Request struct {
+	Attribution
 	ID                    string `json:"id"`
 	Sequence              uint64 `json:"sequence,omitempty"`
 	SchemaVersion         int    `json:"schema_version,omitempty"`

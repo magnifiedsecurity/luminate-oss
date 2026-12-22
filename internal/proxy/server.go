@@ -19,6 +19,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"luminate/internal/store"
 )
 
 // ProviderRoute maps a server-controlled gateway path prefix to one upstream.
@@ -31,13 +33,15 @@ type ProviderRoute struct {
 // assembled from environment variables via OptionsFromEnv.
 type Options struct {
 	// Listening surface
-	Addr           string
-	AuthToken      string
-	TrustedProxies []*net.IPNet
-	TLSCert        string
-	TLSKey         string
-	RateRPS        float64
-	RateBurst      float64
+	Addr             string
+	AuthToken        string
+	Tokens           *store.GatewayTokens
+	RequireUserToken bool
+	TrustedProxies   []*net.IPNet
+	TLSCert          string
+	TLSKey           string
+	RateRPS          float64
+	RateBurst        float64
 
 	// Proxy core
 	Routes                   []ProviderRoute
@@ -63,7 +67,14 @@ type Options struct {
 
 // OptionsFromEnv reads and validates proxy configuration from LUMINATE_* env vars.
 func OptionsFromEnv() (Options, error) {
+	requireUserToken, err := strconv.ParseBool(envStr("LUMINATE_REQUIRE_USER_TOKEN", "false"))
+	if err != nil {
+		return Options{}, errors.New("LUMINATE_REQUIRE_USER_TOKEN must be true or false")
+	}
 	token := os.Getenv("LUMINATE_AUTH_TOKEN")
+	if strings.HasPrefix(token, store.GatewayTokenPrefix) {
+		return Options{}, errors.New("a personal gateway token belongs in the client, not the server LUMINATE_AUTH_TOKEN")
+	}
 	if token != "" && (strings.TrimSpace(token) == "" || token == "replace-with-a-long-random-token") {
 		return Options{}, errors.New("LUMINATE_AUTH_TOKEN must not be whitespace or an example token")
 	}
@@ -165,6 +176,7 @@ func OptionsFromEnv() (Options, error) {
 	return Options{
 		Addr:                     envStr("LUMINATE_ADDR", "127.0.0.1:7080"),
 		AuthToken:                token,
+		RequireUserToken:         requireUserToken,
 		TrustedProxies:           trusted,
 		TLSCert:                  cert,
 		TLSKey:                   key,
@@ -202,7 +214,7 @@ func ListenAndServeHandler(proxied http.Handler, opts Options) error {
 
 	// Bind-safety gate (fail closed): never expose a non-loopback interface
 	// without an auth token.
-	if !loopback && opts.AuthToken == "" {
+	if !loopback && opts.AuthToken == "" && !opts.RequireUserToken {
 		return fmt.Errorf("[security] refusing to bind non-loopback address %q without LUMINATE_AUTH_TOKEN", opts.Addr)
 	}
 
@@ -255,7 +267,8 @@ func ListenAndServeHandler(proxied http.Handler, opts Options) error {
 		"addr", opts.Addr,
 		"mode", mode,
 		"tls", tlsEnabled,
-		"auth", opts.AuthToken != "",
+		"auth", opts.AuthToken != "" || opts.RequireUserToken,
+		"require_user_token", opts.RequireUserToken,
 		"stream_mode", opts.StreamMode,
 		"redact_storage", opts.RedactMode,
 		"redact_traffic", opts.RedactTraffic,
@@ -264,7 +277,7 @@ func ListenAndServeHandler(proxied http.Handler, opts Options) error {
 	if opts.DefaultProvider != "" {
 		logArgs = append(logArgs, "default_provider", opts.DefaultProvider)
 	}
-	if len(opts.UnauthenticatedProviders) > 0 {
+	if !opts.RequireUserToken && len(opts.UnauthenticatedProviders) > 0 {
 		logArgs = append(logArgs, "unauthenticated_providers", providerSetNames(opts.UnauthenticatedProviders))
 	}
 	slog.Info("Luminate proxy listening", logArgs...)
@@ -285,33 +298,44 @@ func ListenAndServeHandler(proxied http.Handler, opts Options) error {
 
 // ---- middleware -------------------------------------------------------------
 
-func authForOptionsMW(next http.Handler, opts Options) http.Handler {
-	if len(opts.UnauthenticatedProviders) > 0 {
-		return providerAuthMW(next, opts)
-	}
-	return authMW(next, opts.AuthToken)
-}
+type gatewayActorKey struct{}
 
-func providerAuthMW(next http.Handler, opts Options) http.Handler {
-	token := opts.AuthToken
-	if token == "" {
-		// Only reached when bound to loopback (enforced by the bind-safety gate).
-		return next
-	}
-	expected := []byte("Bearer " + token)
+// Proxy-Authorization is exclusively for gateway authentication. Authorization
+// and x-api-key remain reserved for the upstream provider.
+func authForOptionsMW(next http.Handler, opts Options) http.Handler {
+	expected := []byte("Bearer " + opts.AuthToken)
 	routeNames := providerNameMap(opts.Routes)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		provider := authProviderForPath(r.URL.Path, routeNames, opts.DefaultProvider)
-		if provider != "" && opts.UnauthenticatedProviders[provider] {
-			next.ServeHTTP(w, r)
-			return
+		// Avoid forwarding a personal credential accidentally used as a provider key or session ID.
+		for _, header := range []string{"Authorization", "X-Api-Key", "X-Luminate-Session-ID"} {
+			for _, value := range r.Header.Values(header) {
+				if strings.Contains(value, store.GatewayTokenPrefix) {
+					writeError(w, http.StatusBadRequest, "send gateway credentials in Proxy-Authorization")
+					return
+				}
+			}
 		}
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Proxy-Authorization")), expected) != 1 {
+		values := r.Header.Values("Proxy-Authorization")
+		var actor store.Attribution
+		if len(values) == 1 {
+			header := values[0]
+			if !opts.RequireUserToken && opts.AuthToken != "" && subtle.ConstantTimeCompare([]byte(header), expected) == 1 {
+				actor.GatewayUser = "shared"
+			} else if secret, ok := strings.CutPrefix(header, "Bearer "); ok {
+				actor, _ = opts.Tokens.Authenticate(secret)
+			}
+		} else if len(values) == 0 && !opts.RequireUserToken {
+			// A supplied invalid or revoked credential never silently becomes anonymous.
+			if opts.AuthToken == "" || opts.UnauthenticatedProviders[authProviderForPath(r.URL.Path, routeNames, opts.DefaultProvider)] {
+				actor.GatewayUser = "anonymous"
+			}
+		}
+		if actor.GatewayUser == "" {
 			w.Header().Set("Proxy-Authenticate", "Bearer")
 			writeError(w, http.StatusProxyAuthRequired, "proxy authentication required")
 			return
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), gatewayActorKey{}, actor)))
 	})
 }
 
@@ -321,27 +345,6 @@ func authProviderForPath(path string, routes map[string]bool, defaultProvider st
 		return provider
 	}
 	return defaultProvider
-}
-
-func authMW(next http.Handler, token string) http.Handler {
-	if token == "" {
-		// Only reached when bound to loopback (enforced by the bind-safety gate).
-		return next
-	}
-	expected := []byte("Bearer " + token)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The proxy token travels in Proxy-Authorization, not Authorization, so
-		// the client's Authorization / x-api-key (the upstream provider key) is
-		// left untouched. Proxy-Authorization is a hop-by-hop header that the
-		// reverse proxy strips before forwarding, so the token never leaks upstream.
-		got := []byte(r.Header.Get("Proxy-Authorization"))
-		if subtle.ConstantTimeCompare(got, expected) != 1 {
-			w.Header().Set("Proxy-Authenticate", "Bearer")
-			writeError(w, http.StatusProxyAuthRequired, "proxy authentication required")
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
 }
 
 func securityHeadersMW(next http.Handler, tlsEnabled bool) http.Handler {

@@ -72,7 +72,7 @@ func TestSecurityHeaders(t *testing.T) {
 func TestDashboardScriptIsServedAsAnExternalAsset(t *testing.T) {
 	s := newServer(Options{})
 	rec := httptest.NewRecorder()
-	s.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/assets/dashboard.js", nil))
+	s.adminRoutesForTest().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/assets/dashboard.js", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
@@ -209,7 +209,7 @@ func TestFindingReviewHandlerRequiresCSRFAndRedirects(t *testing.T) {
 	dir := t.TempDir()
 	writeFindingsForTest(t, dir, []store.Finding{{ID: "finding-1", RuleName: "rule"}})
 	s := newServer(Options{Stores: []StoreRef{{Name: "openai", Path: dir}}})
-	handler := s.routes()
+	handler := s.adminRoutesForTest()
 	getRec := httptest.NewRecorder()
 	handler.ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, "/findings", nil))
 	for _, want := range []string{`aria-label="Confirm finding"`, `aria-label="Mark false positive"`, `name="csrf"`, `name="return_to" value="/findings"`} {
@@ -242,7 +242,7 @@ func TestFindingReviewPreservesFilteredList(t *testing.T) {
 	dir := t.TempDir()
 	writeFindingsForTest(t, dir, []store.Finding{{ID: "finding-1", RuleName: "rule"}})
 	s := newServer(Options{Stores: []StoreRef{{Name: "openai", Path: dir}}})
-	handler := s.routes()
+	handler := s.adminRoutesForTest()
 	returnTo := "/findings?provider=openai&review=unreviewed"
 
 	getRec := httptest.NewRecorder()
@@ -273,7 +273,7 @@ func TestFindingsBulkReviewRequiresCSRFAndAppliesToEachSelection(t *testing.T) {
 		{ID: "finding-2", RuleName: "rule_two"},
 	})
 	s := newServer(Options{Stores: []StoreRef{{Name: "openai", Path: dir}}})
-	handler := s.routes()
+	handler := s.adminRoutesForTest()
 
 	form := url.Values{
 		"selected_finding": {"openai|finding-1", "openai|finding-2"},
@@ -309,7 +309,7 @@ func TestFindingsBulkReviewSkipsUnknownSelectionsAndPreservesFilteredList(t *tes
 	dir := t.TempDir()
 	writeFindingsForTest(t, dir, []store.Finding{{ID: "finding-1", RuleName: "rule_one"}})
 	s := newServer(Options{Stores: []StoreRef{{Name: "openai", Path: dir}}})
-	handler := s.routes()
+	handler := s.adminRoutesForTest()
 	returnTo := "/findings?provider=openai"
 
 	form := url.Values{
@@ -353,7 +353,7 @@ func TestRuleActionsPreserveFilteredList(t *testing.T) {
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 	}})
 	s := newServer(Options{Stores: []StoreRef{{Name: "openai", Path: dir}}})
-	handler := s.routes()
+	handler := s.adminRoutesForTest()
 	returnTo := "/rules?provider=openai&rule=enabled"
 
 	getRec := httptest.NewRecorder()
@@ -376,7 +376,7 @@ func TestRuleActionsPreserveFilteredList(t *testing.T) {
 }
 
 func TestSessionNavigationPreservesFilteredList(t *testing.T) {
-	session := SessionRow{Provider: "openai", ID: "session-1", URL: sessionURL("openai", "session-1"), StatusClass: "clean"}
+	session := SessionRow{Provider: "openai", ID: "session-1", URL: sessionURL("openai", "session-1", ""), StatusClass: "clean"}
 	returnTo := "/requests?blocked=false&provider=openai"
 	srv := newServer(Options{})
 
@@ -479,7 +479,7 @@ func TestRuleHandlersSerializeConcurrentWrites(t *testing.T) {
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 	}})
 	s := newServer(Options{Stores: []StoreRef{{Name: "gateway", Path: dir}}})
-	handler := s.routes()
+	handler := s.adminRoutesForTest()
 
 	var wg sync.WaitGroup
 	statuses := make(chan int, 12)
@@ -636,7 +636,7 @@ func TestRenderGroupedBuiltinRuleDetail(t *testing.T) {
 		{Name: "anthropic", Path: anthropicDir},
 	}})
 	rec := httptest.NewRecorder()
-	s.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/rules/all/pii_email", nil))
+	s.adminRoutesForTest().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/rules/all/pii_email", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body=%s", rec.Code, rec.Body.String())
 	}

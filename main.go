@@ -104,11 +104,7 @@ func configureEngine(eng *engine.Engine, opts proxy.Options) {
 	}
 }
 
-func buildProxyHandler(opts proxy.Options, emitter *metrics.Emitter) (http.Handler, []*store.Store, error) {
-	root, err := storePath()
-	if err != nil {
-		return nil, nil, err
-	}
+func buildProxyHandler(root string, opts proxy.Options, emitter *metrics.Emitter) (http.Handler, []*store.Store, error) {
 	if len(opts.Routes) == 0 {
 		return nil, nil, fmt.Errorf("at least one provider route is required")
 	}
@@ -177,12 +173,19 @@ func main() {
 		transport = "proxy"
 	}
 
+	root, err := storePath()
+	if err != nil {
+		slog.Error("resolve database directory", "err", err)
+		os.Exit(1)
+	}
+	tokens := store.NewGatewayTokens(root)
 	if transport == "ui" {
 		opts, err := dashboard.OptionsFromEnv()
 		if err != nil {
 			slog.Error("[security] dashboard config", "err", err)
 			os.Exit(1)
 		}
+		opts.Tokens = tokens
 		if err := dashboard.ListenAndServe(opts); err != nil {
 			slog.Error("[security] dashboard serve", "err", err)
 			os.Exit(1)
@@ -200,6 +203,7 @@ func main() {
 		slog.Error("[security] proxy config", "err", err)
 		os.Exit(1)
 	}
+	opts.Tokens = tokens
 	metricsConfig, err := metrics.ConfigFromEnv()
 	if err != nil {
 		slog.Error("[security] metrics config", "err", err)
@@ -208,7 +212,7 @@ func main() {
 	emitter := metrics.New(metricsConfig)
 	defer emitter.Close()
 
-	handler, stores, err := buildProxyHandler(opts, emitter)
+	handler, stores, err := buildProxyHandler(root, opts, emitter)
 	if err != nil {
 		slog.Error("[security] proxy setup", "err", err)
 		os.Exit(1)

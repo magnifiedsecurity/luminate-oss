@@ -17,16 +17,18 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("/assets/dashboard.js", handleDashboardScript)
 	mux.HandleFunc("/", s.handleDashboard)
 	mux.HandleFunc("/findings", s.handleFindings)
-	mux.HandleFunc("/findings/bulk", s.handleFindingsBulk)
+	mux.HandleFunc("/findings/bulk", adminOnly(s.handleFindingsBulk))
 	mux.HandleFunc("/findings/", s.handleFindingDetail)
 	mux.HandleFunc("/requests", s.handleRequests)
 	mux.HandleFunc("/requests/", s.handleRequestDetail)
 	mux.HandleFunc("/sessions", s.handleSessionDetail)
-	mux.HandleFunc("/rules", s.handleRules)
-	mux.HandleFunc("/rules/bulk", s.handleRulesBulk)
-	mux.HandleFunc("/rules/new", s.handleRuleNew)
-	mux.HandleFunc("/rules/", s.handleRuleDetail)
+	mux.HandleFunc("/rules", adminOnly(s.handleRules))
+	mux.HandleFunc("/rules/bulk", adminOnly(s.handleRulesBulk))
+	mux.HandleFunc("/rules/new", adminOnly(s.handleRuleNew))
+	mux.HandleFunc("/rules/", adminOnly(s.handleRuleDetail))
 	mux.HandleFunc("/api/summary", s.handleSummaryAPI)
+	mux.HandleFunc("/users", adminOnly(s.handleUsers))
+	mux.HandleFunc("/tokens", s.handleTokens)
 	return mux
 }
 
@@ -49,9 +51,10 @@ func (s *server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodGet)
 		return
 	}
-	snap := s.snapshot()
+	snap := s.snapshotFor(currentUser(r))
 	s.render(w, r, "dashboard", pageData{
 		Title:  "Dashboard",
+		Users:  snap.Users[:min(5, snap.UsersWithTraffic)],
 		Active: "dashboard",
 		Snap:   snap,
 	})
@@ -66,7 +69,7 @@ func (s *server) handleFindings(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodGet)
 		return
 	}
-	snap := s.snapshot()
+	snap := s.snapshotFor(currentUser(r))
 	f := filtersFromQuery(r)
 	rows := filterFindings(snap.Findings, f)
 	s.render(w, r, "findings", pageData{
@@ -88,6 +91,10 @@ func (s *server) handleFindingDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost {
+		if !currentUser(r).admin {
+			http.Error(w, "administrator access required", http.StatusForbidden)
+			return
+		}
 		if !s.validCSRF(r) {
 			http.Error(w, "invalid csrf token", http.StatusForbidden)
 			return
@@ -106,8 +113,12 @@ func (s *server) handleFindingDetail(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodGet, http.MethodPost)
 		return
 	}
-	snap := s.snapshot()
-	returnTo, _ := validReturnTo(r.URL.Query().Get("return_to"), "/findings", "/requests", "/rules")
+	snap := s.snapshotFor(currentUser(r))
+	allowed := []string{"/findings", "/requests"}
+	if currentUser(r).admin {
+		allowed = append(allowed, "/rules")
+	}
+	returnTo, _ := validReturnTo(r.URL.Query().Get("return_to"), allowed...)
 	for _, f := range snap.Findings {
 		if f.ID == id {
 			var related []FindingRow
@@ -193,7 +204,7 @@ func (s *server) handleRequests(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodGet)
 		return
 	}
-	snap := s.snapshot()
+	snap := s.snapshotFor(currentUser(r))
 	f := filtersFromQuery(r)
 	rows := filterSessions(snap.Sessions, f)
 	s.render(w, r, "requests", pageData{
@@ -218,11 +229,11 @@ func (s *server) handleSessionDetail(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	snap := s.snapshot()
+	snap := s.snapshotFor(currentUser(r))
 	returnTo, _ := validReturnTo(r.URL.Query().Get("return_to"), "/requests")
 	trace := strings.TrimSpace(r.URL.Query().Get("view")) == "trace"
 	for _, session := range snap.Sessions {
-		if session.Provider == provider && session.ID == id {
+		if session.Provider == provider && session.ID == id && session.Scope() == r.URL.Query().Get("scope") {
 			if trace {
 				s.render(w, r, "session_trace", pageData{
 					Title:    "Session Trace",
@@ -258,7 +269,7 @@ func (s *server) handleRequestDetail(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	snap := s.snapshot()
+	snap := s.snapshotFor(currentUser(r))
 	returnTo, _ := validReturnTo(r.URL.Query().Get("return_to"), "/findings", "/requests")
 	for _, req := range snap.Requests {
 		if req.ID == id {
@@ -291,7 +302,7 @@ func (s *server) handleRules(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodGet)
 		return
 	}
-	snap := s.snapshot()
+	snap := s.snapshotFor(currentUser(r))
 	f := filtersFromQuery(r)
 	rows := filterRules(groupRuleRows(snap.RuleRows), f)
 	s.render(w, r, "rules", pageData{
@@ -308,7 +319,7 @@ func (s *server) handleRules(w http.ResponseWriter, r *http.Request) {
 func (s *server) handleRuleNew(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		s.renderRuleNew(w, r, defaultRuleDraft(s.snapshot().Providers), nil, nil)
+		s.renderRuleNew(w, r, defaultRuleDraft(s.snapshotFor(currentUser(r)).Providers), nil, nil)
 	case http.MethodPost:
 		if !s.validCSRF(r) {
 			http.Error(w, "invalid csrf token", http.StatusForbidden)
@@ -382,7 +393,7 @@ func (s *server) handleRulesBulk(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) renderRuleNew(w http.ResponseWriter, r *http.Request, draft RuleDraft, test *RuleTestResult, formErr error) {
-	snap := s.snapshot()
+	snap := s.snapshotFor(currentUser(r))
 	if draft.Provider == "" && len(snap.Providers) > 0 {
 		draft.Provider = snap.Providers[0]
 	}
@@ -456,7 +467,7 @@ func (s *server) handleSummaryAPI(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
-	_ = enc.Encode(s.snapshot().Stats)
+	_ = enc.Encode(s.snapshotFor(currentUser(r)).Stats)
 }
 
 func (s *server) validCSRF(r *http.Request) bool {
@@ -517,7 +528,7 @@ func (s *server) ruleDetailError(w http.ResponseWriter, r *http.Request, provide
 }
 
 func (s *server) renderRuleDetail(w http.ResponseWriter, r *http.Request, provider, id string, test *RuleTestResult, formErr error, returnTo string) {
-	snap := s.snapshot()
+	snap := s.snapshotFor(currentUser(r))
 	rows := snap.RuleRows
 	if provider == "all" {
 		rows = groupRuleRows(snap.RuleRows)
@@ -549,7 +560,8 @@ func ruleRowMatchesRoute(row RuleRow, provider, id string) bool {
 }
 
 func (s *server) render(w http.ResponseWriter, r *http.Request, name string, data pageData) {
-	data.Username, _ = r.Context().Value(authenticatedUserKey{}).(string)
+	user := currentUser(r)
+	data.Username, data.Admin = user.actor, user.admin
 	data.CSRFToken = s.formToken(s.requestCookie(r, "luminate_session"))
 	var output bytes.Buffer
 	if err := s.tpl.ExecuteTemplate(&output, name, data); err != nil {

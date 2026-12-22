@@ -16,7 +16,7 @@ func TestRenderedThemeScriptMatchesCSP(t *testing.T) {
 	for _, target := range []string{"/", "/findings", "/requests", "/rules"} {
 		t.Run(target, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
-			securityHeaders(server.routes()).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, target, nil))
+			securityHeaders(server.adminRoutesForTest()).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, target, nil))
 			if recorder.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200", recorder.Code)
 			}
@@ -42,7 +42,7 @@ func TestRenderedThemeScriptMatchesCSP(t *testing.T) {
 func TestDashboardScriptVersionMatchesServedContent(t *testing.T) {
 	server := newServer(Options{})
 	asset := httptest.NewRecorder()
-	server.routes().ServeHTTP(asset, httptest.NewRequest(http.MethodGet, "/assets/dashboard.js", nil))
+	server.adminRoutesForTest().ServeHTTP(asset, httptest.NewRequest(http.MethodGet, "/assets/dashboard.js", nil))
 	if asset.Code != http.StatusOK {
 		t.Fatalf("asset status = %d, want 200", asset.Code)
 	}
@@ -52,7 +52,7 @@ func TestDashboardScriptVersionMatchesServedContent(t *testing.T) {
 		t.Fatalf("asset version = %q, want %q", dashboardScriptVersion, expectedVersion)
 	}
 	page := httptest.NewRecorder()
-	server.routes().ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/findings", nil))
+	server.adminRoutesForTest().ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/findings", nil))
 	expectedURL := `/assets/dashboard.js?v=` + expectedVersion
 	if !strings.Contains(page.Body.String(), expectedURL) {
 		t.Fatalf("page does not reference versioned script: %s", expectedURL)

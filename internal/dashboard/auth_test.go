@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"context"
 	"crypto/tls"
 	"html"
 	"io"
@@ -14,6 +15,20 @@ import (
 	"testing"
 	"time"
 )
+
+// Rendering and handler tests that bypass login explicitly opt into the
+// administrator view. Authorization tests use the full handler and a session.
+func (s *server) adminRoutesForTest() http.Handler {
+	h := s.routes()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := context.WithValue(r.Context(), authenticatedUserKey{}, dashboardUser{actor: "admin", admin: true})
+		h.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (s *server) snapshot() Snapshot {
+	return s.snapshotFor(dashboardUser{actor: "admin", admin: true})
+}
 
 func authTestServer() *server {
 	return newServer(Options{Username: "admin", Password: "password"})
