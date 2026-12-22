@@ -17,10 +17,14 @@
     label { display:block; font-size:14px; font-weight:600; margin:16px 0 6px; }
     input,button { width:100%; border:1px solid var(--line); border-radius:8px; padding:11px 12px; font:inherit; }
     input { color:var(--text); background:var(--bg); }
-    input:focus-visible,button:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+    input:focus-visible,button:focus-visible,a:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
     button { margin-top:24px; color:#fff; background:#3f6fd8; border-color:#3f6fd8; font-weight:600; cursor:pointer; }
     button:hover { background:#335ebd; }
-    .error { border:1px solid #d92d44; border-radius:8px; padding:12px; font-size:14px; }
+    .error { border:1px solid #d92d44; border-radius:8px; padding:12px; font-size:14px; overflow-wrap:anywhere; }
+    .provider { display:block; margin:10px 0; padding:11px; border:1px solid var(--line); border-radius:8px; color:var(--text); text-align:center; text-decoration:none; font-weight:600; }
+    .provider:hover { border-color:var(--accent); background:var(--bg); }
+    .divider { display:flex; align-items:center; gap:12px; margin:22px 0 0; font-size:13px; color:var(--muted); }
+    .divider::before,.divider::after { content:""; flex:1; border-top:1px solid var(--line); }
   </style>
 </head>
 <body>
@@ -29,11 +33,15 @@
     <h1>Sign in</h1>
     <p class="intro">Access your security dashboard.</p>
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    {{range .Providers}}
+    <a class="provider" href="/login/{{.Name}}?next={{$.Next}}">Continue with {{.Label}}</a>
+    {{end}}
+    {{if .Providers}}<p class="divider">or use your password</p>{{end}}
     <form method="post" action="/login">
       <input type="hidden" name="csrf" value="{{.CSRFToken}}">
       <input type="hidden" name="next" value="{{.Next}}">
       <label for="username">Username</label>
-      <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+      <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required{{if not .Providers}} autofocus{{end}}>
       <label for="password">Password</label>
       <input id="password" name="password" type="password" autocomplete="current-password" required>
       <button type="submit">Sign in</button>

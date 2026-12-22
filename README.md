@@ -21,8 +21,7 @@ returns HTTP 403. A client sees the first response byte only after the
 complete body passes inspection. Each body is limited to 10 MiB by default.
 Stored evidence is masked independently of network enforcement.
 
-For measured throughput, detection latency and test commands, see
-[Performance](PERFORMANCE.md).
+[Quick start](#quick-start) · [Dashboard sign-in](#dashboard-sign-in) · [GitHub and Google setup](#optional-github-and-google-sign-in) · [Configuration](#configuration) · [Performance](PERFORMANCE.md)
 
 ### Dashboard Overview
 
@@ -79,6 +78,7 @@ Clients keep using the selected provider's paths and request schema.
 | Policy | Per-rule `log`, `block`, and `redact` actions; observe and enforce modes |
 | Privacy | Masked, hashed, or readable stored evidence; independent traffic redaction |
 | Investigation | Summary charts, quality metrics, analyst review, sessions, an activity trace per session, retained filters, and cross-links |
+| Dashboard access | Local password, HTTP Basic and optional GitHub or Google sign-in with account allowlists |
 | Administration | Custom rule testing and CRUD, bulk actions on rules and findings, built-in state, and audit history |
 | Integrations | Claude Code and Codex helpers, generic JSON events, and Datadog Logs |
 | Operations | Authentication, rate limits, trusted proxies, health checks, limits, and timeouts |
@@ -114,7 +114,8 @@ Configure provider routes behind the shared gateway:
   --route openrouter=https://openrouter.ai
 ```
 
-Local model examples:
+For a local model, choose one of these examples. Passing `--route` replaces
+the saved route list. Supply all desired routes in a single invocation.
 
 ```bash
 ./install.sh --route ollama=http://host.docker.internal:11434
@@ -123,7 +124,9 @@ Local model examples:
 ```
 
 For clients that can only use `http://127.0.0.1:7080` and cannot send custom
-headers, set a default provider and bypass gateway auth only for that provider:
+headers, the following example exempts the default provider from gateway
+authentication. **Use this only on a trusted, restricted network.** The
+exemption also applies to paths that match no configured provider prefix.
 
 ```bash
 ./install.sh \
@@ -135,7 +138,10 @@ headers, set a default provider and bypass gateway auth only for that provider:
 
 The first run creates `.env`, generates gateway and dashboard credentials,
 builds `luminate-oss:latest`, starts both services, and waits for health checks.
-Subsequent rebuilds use `.env`:
+Open [the dashboard](http://127.0.0.1:9090/login) and sign in with the local
+credentials from `.env`. You can then [add GitHub and Google sign-in](#optional-github-and-google-sign-in).
+
+Subsequent rebuilds use `.env`.
 
 ```bash
 ./install.sh
@@ -143,82 +149,198 @@ Subsequent rebuilds use `.env`:
 
 ### Rebuild After Configuration Changes
 
-After editing `.env` manually, rebuild and recreate the affected service so the
-container receives the new values. For gateway routing, authentication, or
-policy changes, run:
+The installer reads and updates `.env`. Use `./install.sh gateway` for changes
+to gateway policy or authentication and `./install.sh dashboard` for dashboard
+changes. Run `./install.sh` for both services after changing provider routes
+so the dashboard receives the updated store mapping.
+
+To apply just the dashboard settings without rewriting `.env`, run the
+following commands from the repository root. The first command checks the
+Compose configuration without printing secrets. Recreating the dashboard
+ends existing sessions and leaves the gateway running.
 
 ```bash
-./install.sh gateway
+docker compose config --quiet
+docker compose up -d --no-deps --force-recreate dashboard
+docker compose ps dashboard
 ```
 
-For dashboard settings, use `./install.sh dashboard`. To rebuild and recreate
-both services, use `./install.sh` with no service argument. The installer keeps
-the existing values in `.env` unless they are overridden by command-line
-options.
+If the image predates a source change, use the [rebuild command](#rebuild-source-changes-without-modifying-env)
+first. A container restart alone does not load new environment variables.
 
-Open the dashboard at `http://127.0.0.1:9090`. The username and generated
-password are in `.env`. The dashboard redirects to a sign-in page, and the
-page header provides **Sign out**. Credentials are required even on localhost.
+## Dashboard sign-in
+
+A fresh installation supports **username and password**. You can add
+**GitHub**, **Google**, or both on the same sign-in page. Every approved
+identity has **full administrator access** across all configured stores,
+including traffic previews, reviews and rule changes.
+
+| Sign-in method | What to configure | Where it works |
+|---|---|---|
+| Local username and password | Required `LUMINATE_UI_USERNAME` and `LUMINATE_UI_PASSWORD` | Browser and HTTP Basic clients |
+| GitHub | OAuth App credentials and approved numeric user IDs | Browser |
+| Google | Web application credentials and approved subject IDs with verified email | Browser |
+
+Dashboard sign-in is independent of [gateway authentication](#authentication).
+The gateway still uses `Proxy-Authorization` on port 7080. Dashboard credentials
+and OAuth tokens do not authorize model requests.
+
+### Test local password login
+
+Open [the dashboard login page](http://127.0.0.1:9090/login) on the Docker
+host. Use the username and generated password in your private `.env`. The
+installer defaults to `admin` and generates a password if one is absent.
+Keep both settings when adding OAuth. Use **Sign out** before testing each
+additional account.
+
+For an API check, the first request should print `401`. The second prompts
+for the local password and returns aggregate JSON. Replace `admin` if you
+changed the username.
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9090/api/summary
+curl -fsS --user admin http://127.0.0.1:9090/api/summary
+```
+
+Use `GET /healthz` for unauthenticated liveness checks. Basic requests
+consume the same sign-in budget as password submissions and OAuth code
+exchanges. The dashboard allows ten initial attempts and restores one
+attempt every six seconds.
+
+### Optional GitHub and Google sign-in
+
+#### 1. Register the applications
+
+For local testing, use `http://127.0.0.1:9090` consistently in the browser,
+the provider consoles and `.env`. If the browser runs on another computer,
+use the [remote HTTPS setup](#dashboard-login-and-upstream-nginx) instead.
+
+| Provider | Local callback to register | Example HTTPS callback |
+|---|---|---|
+| GitHub | `http://127.0.0.1:9090/login/github/callback` | `https://dashboard.example.com/login/github/callback` |
+| Google | `http://127.0.0.1:9090/login/google/callback` | `https://dashboard.example.com/login/google/callback` |
+
+- **GitHub** — [Register a dedicated OAuth App](https://github.com/settings/applications/new).
+  Set the homepage to the dashboard origin and the authorization callback
+  URL to the GitHub entry above. Register the app, copy its client ID and
+  generate a client secret. See the [GitHub setup guide](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app).
+- **Google** — In [Google Cloud](https://console.cloud.google.com/auth/clients),
+  choose a project and configure [Branding and Audience](https://developers.google.com/workspace/guides/configure-oauth-consent).
+  For an external app in testing, add your test account under **Audience**.
+  Create an [OAuth client](https://developers.google.com/identity/protocols/oauth2/web-server)
+  of type **Web application**. Add the Google callback under **Authorized
+  redirect URIs** and save the client ID and secret. The dashboard requests
+  `openid email` and checks that Google verified the email address.
+
+#### 2. Configure the dashboard
+
+Edit the existing keys in `.env` and add missing ones from [`.env.example`](.env.example).
+Keep your existing gateway settings and local login credentials. For a
+local-only test, use the following settings. Binding to loopback removes
+direct dashboard access from other machines.
+
+```dotenv
+LUMINATE_UI_BIND_HOST=127.0.0.1
+LUMINATE_UI_PORT=9090
+LUMINATE_DASHBOARD_PUBLIC_URL=http://127.0.0.1:9090
+LUMINATE_UI_COOKIE_SECURE=
+
+LUMINATE_UI_GITHUB_CLIENT_ID=
+LUMINATE_UI_GITHUB_CLIENT_SECRET=
+LUMINATE_UI_GITHUB_ALLOWED_IDS=
+
+LUMINATE_UI_GOOGLE_CLIENT_ID=
+LUMINATE_UI_GOOGLE_CLIENT_SECRET=
+LUMINATE_UI_GOOGLE_ALLOWED_IDS=
+```
+
+Fill in both client fields for each provider you want to test. Leave the ID
+lists empty for first-time enrollment. Leave all three fields blank for a
+disabled provider. Partial credentials or a list without credentials prevent
+the dashboard from starting. Keep secrets in `.env` and out of Git.
+
+```bash
+chmod 600 .env
+docker compose config --quiet
+docker compose up -d --build --no-deps dashboard
+docker compose ps dashboard
+```
+
+#### 3. Enroll and verify each account
+
+1. Open [the login page](http://127.0.0.1:9090/login) or your HTTPS dashboard.
+   Confirm that the password form and the configured provider buttons appear.
+2. Choose **Continue with GitHub** and complete authorization. With an empty
+   allowlist, **access denied is expected**. The page shows your numeric
+   GitHub user ID. Repeat with **Continue with Google** to get your
+   [Google subject ID](https://developers.google.com/identity/openid-connect/openid-connect)
+   (`sub`). No dashboard session is created for an unapproved account.
+3. Verify each ID with the intended administrator over a trusted channel.
+   Replace the examples below with approved IDs, separated by commas.
+   Use the ID alone, without a provider prefix, username, email or wildcard.
+
+```dotenv
+LUMINATE_UI_GITHUB_ALLOWED_IDS=12345678,87654321
+LUMINATE_UI_GOOGLE_ALLOWED_IDS=123456789012345678901
+```
+
+[Recreate the dashboard](#rebuild-after-configuration-changes), then sign in
+with each provider and the local password in turn. Sign out between tests.
+The dashboard and audit entries identify external users as `github:<id>`
+or `google:<sub>`. Confirm that an unlisted account still receives a denial.
+
+**Revoke access** by removing the ID and recreating the dashboard. To disable
+a provider entirely, clear its client ID, secret and allowed IDs together.
+Recreating the service clears all dashboard sessions. Signing out of the
+dashboard leaves the provider's own browser session active.
 
 ### Dashboard Login and Upstream Nginx
 
-Local Docker installs continue to read credentials from `.env`:
+For a dashboard served through a same-host HTTPS reverse proxy, keep the raw
+port private. Replace the example hostname with your browser-facing hostname
+and register the matching HTTPS callbacks in the provider consoles.
 
 ```dotenv
-LUMINATE_UI_USERNAME=admin
-LUMINATE_UI_PASSWORD=your-dashboard-password
 LUMINATE_UI_BIND_HOST=127.0.0.1
-LUMINATE_DASHBOARD_PUBLIC_URL=http://127.0.0.1:9090
+LUMINATE_UI_PORT=9090
+LUMINATE_DASHBOARD_PUBLIC_URL=https://dashboard.example.com
+LUMINATE_UI_COOKIE_SECURE=true
 ```
 
-The installer generates a password when it is absent. If you copied an older
-`.env.example`, clear any unchanged example password and token in `.env` and
-run `./install.sh` to generate private credentials. Update clients that used
-the old gateway token. For native Go installs, export the same environment
-variables to the dashboard process.
+- Use the exact public origin, including any nonstandard port. Omit paths,
+  queries and fragments. An HTTPS public URL enables Secure cookies by
+  default. Remove any old `false` override. OAuth permits HTTP only on
+  loopback, including `localhost`.
+- Terminate TLS at the reverse proxy. The public URL controls callbacks and
+  cookie security. It does not install a certificate or enable a TLS listener.
+  Preserve the browser host with `proxy_set_header Host $http_host;`, pass
+  cookies and query strings, and forward the entire site at `/`, including
+  `/login/`, `/logout`, `/api/` and assets. Exclude callback query strings
+  from access logs because they contain authorization codes.
+- If nginx runs on a different host, set `LUMINATE_UI_BIND_HOST` to a private
+  or VPN interface reachable only from the proxy or admin network. A proxy
+  on the same Docker network can use `http://dashboard:9090`. Dashboard
+  binding is independent of `LUMINATE_BIND_HOST`.
+- Apply the changes by [recreating the dashboard](#rebuild-after-configuration-changes).
+  Open the HTTPS URL to sign in. Protect the local password separately
+  because provider MFA only applies to provider sign-in.
 
-Browser sessions expire after eight hours. Sign out revokes the session on the
-server, and restarting the dashboard (including after changing credentials)
-invalidates all sessions. Cookies are HttpOnly, SameSite=Lax, and host-only.
-Login forms use signed CSRF tokens. After sign-in, the dashboard binds form
-tokens to the browser session and accepts changes only in the POST body.
-The dashboard allows ten initial sign-in attempts and restores one attempt
-every six seconds. Scripts can use HTTP Basic Auth for `/api/summary` with
-the same credentials and attempt limit. `/healthz` stays unauthenticated for Docker.
+### Sign-in troubleshooting
 
-Nginx runs upstream on your existing server. This stack does not install nginx.
-The dashboard publishes only on `127.0.0.1` by default, independently of the
-gateway's `LUMINATE_BIND_HOST`. **Existing installs that used that shared binding
-must set `LUMINATE_UI_BIND_HOST` explicitly to retain private-network access.**
+| Symptom | What to check |
+|---|---|
+| Only the password form appears | Confirm both client fields are set for the provider. Rebuild the dashboard if the image predates OAuth support. |
+| Dashboard fails to start | Inspect `docker compose logs --tail=50 dashboard` locally. Check required local credentials, complete provider settings and the public URL. |
+| Provider reports a redirect mismatch | Compare the scheme, host, port and full callback path exactly. Keep `localhost` and `127.0.0.1` distinct. |
+| Invalid or expired sign-in request | Start again in the same browser and finish within five minutes. Check cookies, proxy forwarding and the browser hostname. |
+| Provider accepts the login but the dashboard denies access | Check the ID against the correct provider list and recreate the dashboard after editing `.env`. |
+| HTTP 429 | Wait for the sign-in budget to refill. Check for frequent Basic Auth polling. |
 
-For nginx on another machine, set `LUMINATE_UI_BIND_HOST` to this server's
-reachable private/VPN interface address and route nginx to that address on port
-9090. Loopback and Docker bridge addresses are not reachable from another host
-without a tunnel or routed container network. Restrict the private port to your
-nginx/admin network. A proxy already attached to the same Docker network can
-use `http://dashboard:9090`.
-
-When nginx serves HTTPS, set the external browser URL in `.env`, for example:
-
-```dotenv
-LUMINATE_DASHBOARD_PUBLIC_URL=https://gateway.example.com
-```
-
-An HTTPS public URL automatically enables Secure cookies with the `__Host-`
-prefix, even though nginx talks HTTP to the dashboard on the private network.
-Alternatively, set `LUMINATE_UI_COOKIE_SECURE=true` explicitly. Leave it unset
-with an HTTP public URL for local HTTP access. Secure-cookie deployments must
-be opened through HTTPS to sign in.
-
-Configure upstream nginx to preserve the browser's `Host` header
-(`proxy_set_header Host $http_host;`) and pass cookies to the dashboard. Proxy
-the entire site at `/`, including `/login`, `/logout`, `/api/`, and assets.
-The dashboard handles authentication. Forwarded headers cannot bypass login
-or change cookie security. Run this command to apply dashboard changes.
-
-```bash
-docker compose up -d --build --no-deps dashboard
-```
+The dashboard uses single-use, browser-bound OAuth state and PKCE. It
+discards provider access tokens after fetching identity. Browser sessions
+last eight hours and use host-only, HttpOnly, SameSite=Lax cookies. HTTPS
+sessions also use the Secure flag and `__Host-` prefix. Login forms use
+signed CSRF tokens, and authenticated forms use session-bound tokens.
 
 ### Rebuild Source Changes Without Modifying `.env`
 
@@ -255,6 +377,7 @@ The selected upstream must understand the client's path and request schema.
 
 ## Authentication
 
+For browser login and the summary API, see [Dashboard sign-in](#dashboard-sign-in).
 The gateway reads its bearer token from the `Proxy-Authorization` header.
 
 ```text
@@ -557,7 +680,8 @@ rule administration. Filters live in their own panel per list page, with a
 "Clear filters" control and a search box, and are preserved through review
 actions and detail-page navigation.
 
-Pages show a snapshot taken on each request; there is no automatic polling.
+Each page request checks for store changes and reuses the cached snapshot
+when possible. Refresh the page to see new activity.
 Findings, session, and rule lists show up to 500 matching rows. Narrow the
 filters to find older or more specific records. "Select all" applies only to
 rows displayed in the current list.
@@ -594,11 +718,18 @@ detector; customized patterns and other operator settings remain intact.
 Historical evidence is not rewritten during upgrades—clear it if earlier masked
 findings may contain private-key material.
 
-On the dashboard (port 9090), `GET /api/summary` requires a dashboard
-session or Basic credentials and returns aggregate statistics. On the
-gateway (port 7080), that path can reach the default provider instead.
-See the [threat model and endpoint inventory](THREAT_MODEL.md) for access
-requirements and deployment controls.
+### Dashboard access and endpoints
+
+Keep the entire dashboard listener on an admin network. Use port 9090 for
+[sign-in and summary checks](#test-local-password-login). On gateway port
+7080, the same `/api/summary` path can reach the default model provider.
+
+| Dashboard path | Access |
+|---|---|
+| `/healthz`, `/favicon.ico`, `/login` | Public liveness, empty favicon response and local sign-in |
+| `/login/github`, `/login/google` and their `/callback` paths | Public only when the corresponding provider is configured. A session requires an approved identity. |
+| `GET /api/summary` | Dashboard session or local Basic credentials. Returns aggregate statistics. |
+| `/`, `/findings`, `/requests`, `/sessions`, `/rules` and dashboard assets | Administrator access. Changes and sign-out require a POST with a valid CSRF token. |
 
 ### Activity Tracing
 
@@ -625,13 +756,15 @@ findings—they remain attached to the whole turn rather than one content block.
 ## Configuration
 
 `install.sh` manages core values in `.env`. It does not execute `.env` as shell
-code. Keep `.env` private and use `.env.example` as a reference.
+code. Keep `.env` private and use [`.env.example`](.env.example) as a reference.
+The installer preserves optional OAuth settings. For setup and callback
+URLs, see [GitHub and Google sign-in](#optional-github-and-google-sign-in).
 
 | Variable | Default | Description |
 |---|---:|---|
 | `LUMINATE_PROVIDER_ROUTES` | required | Comma-separated `provider=url` upstream routes |
-| `LUMINATE_DEFAULT_PROVIDER` | empty | Provider used for unprefixed paths such as `/v1/...` |
-| `LUMINATE_UNAUTHENTICATED_PROVIDERS` | empty | Provider routes that skip gateway auth |
+| `LUMINATE_DEFAULT_PROVIDER` | empty | Fallback for requests without a recognized provider prefix |
+| `LUMINATE_UNAUTHENTICATED_PROVIDERS` | empty | Comma-separated providers exempt from gateway authentication, including fallback requests to an exempt default |
 | `LUMINATE_UI_STORES` | generated | Dashboard store mapping |
 | `LUMINATE_AUTH_TOKEN` | generated | Gateway bearer token |
 | `LUMINATE_BIND_HOST` | `127.0.0.1` | Published gateway host interface |
@@ -641,15 +774,21 @@ code. Keep `.env` private and use `.env.example` as a reference.
 | `LUMINATE_PORT` | `7080` | Published gateway port |
 | `LUMINATE_UI_PORT` | `9090` | Published dashboard port |
 | `LUMINATE_PUBLIC_URL` | generated | Exact public gateway URL used by client helpers |
-| `LUMINATE_DASHBOARD_PUBLIC_URL` | generated | Browser-facing dashboard URL; HTTPS enables Secure session cookies |
+| `LUMINATE_DASHBOARD_PUBLIC_URL` | generated | Browser origin used to construct OAuth callbacks and infer cookie security |
 | `LUMINATE_UI_USERNAME` | `admin` (installer) | Required dashboard login username |
 | `LUMINATE_UI_PASSWORD` | generated (installer) | Required dashboard login password |
-| `LUMINATE_UI_COOKIE_SECURE` | inferred from public URL | Override Secure cookies (`true` for HTTPS at upstream nginx, `false` for local HTTP) |
-| `LUMINATE_MODE` | `enforce` | Policy mode |
-| `LUMINATE_REDACT_STORAGE` | `mask` | Stored evidence mode |
-| `LUMINATE_REDACT_TRAFFIC` | `none` | Forwarded traffic redaction |
-| `LUMINATE_STREAM_MODE` | `buffer` | Response inspection mode |
-| `LUMINATE_RULE_PROFILE` | `prod` | Confidence profile |
+| `LUMINATE_UI_COOKIE_SECURE` | inferred from public URL | Leave blank for automatic selection. OAuth requires Secure cookies for HTTPS and non-Secure cookies for loopback HTTP. |
+| `LUMINATE_UI_GITHUB_CLIENT_ID` | empty | GitHub OAuth App client ID |
+| `LUMINATE_UI_GITHUB_CLIENT_SECRET` | empty | GitHub OAuth App client secret |
+| `LUMINATE_UI_GITHUB_ALLOWED_IDS` | empty | Comma-separated numeric GitHub user IDs. Empty denies all GitHub accounts. |
+| `LUMINATE_UI_GOOGLE_CLIENT_ID` | empty | Google web application client ID |
+| `LUMINATE_UI_GOOGLE_CLIENT_SECRET` | empty | Google web application client secret |
+| `LUMINATE_UI_GOOGLE_ALLOWED_IDS` | empty | Comma-separated Google subject IDs. Empty denies all Google accounts. |
+| `LUMINATE_MODE` | `enforce` | `enforce` or `observe` |
+| `LUMINATE_REDACT_STORAGE` | `mask` | `mask`, `hash` or `none` for stored evidence |
+| `LUMINATE_REDACT_TRAFFIC` | `none` | `none`, `rule` or `all` for forwarded content |
+| `LUMINATE_STREAM_MODE` | `buffer` | `buffer` or `tee`. Enforcement and traffic redaction force buffering. |
+| `LUMINATE_RULE_PROFILE` | `prod` | `prod`, `dev`, `balanced` or `strict` |
 | `LUMINATE_MAX_BODY` | `10485760` | Maximum buffered body bytes |
 | `LUMINATE_MAX_RESP_INSPECT` | `1048576` | Maximum tee-stream inspection bytes |
 | `LUMINATE_UPSTREAM_TIMEOUT` | `120` | Upstream header timeout in seconds |
@@ -661,6 +800,8 @@ code. Keep `.env` private and use `.env.example` as a reference.
 | `LUMINATE_METRICS_API_KEY` | empty | Bearer token or Datadog API key for event delivery |
 | `LUMINATE_METRICS_FORMAT` | `json` | Event payload format: `json` or `datadog` |
 | `LUMINATE_METRICS_SERVICE` | `luminate` | Service name attached to emitted events |
+| `LUMINATE_VERSION` | `dev` | Compose build argument for the binary version |
+| `LUMINATE_COMMIT` | `unknown` | Compose build argument for the source revision |
 
 Optional metrics forwarding uses `LUMINATE_METRICS_URL`,
 `LUMINATE_METRICS_API_KEY`, `LUMINATE_METRICS_FORMAT` (`json` or `datadog`),
@@ -764,7 +905,7 @@ the embedded content version.
 | `internal/proxy/` | Routing, HTTP protections, inspection views, and streaming |
 | `internal/engine/` | Matching, validation, confidence, redaction, and admission limits |
 | `internal/store/` | JSON policy, cached feedback, traffic journal, and batched writer |
-| `internal/dashboard/` | Handlers, snapshots, views, persistence, and activity traces |
+| `internal/dashboard/` | Login, identity providers, sessions, handlers, snapshots, views, persistence and activity traces |
 | `internal/dashboard/templates/`, `internal/dashboard/assets/` | Embedded dashboard HTML/CSS and JavaScript |
 | `internal/rules/`, `internal/metrics/` | Built-in detectors and optional event delivery |
 | `samples/`, `tests/` | Detection fixtures, including the all-rules coverage corpus |
@@ -795,14 +936,41 @@ go build -o luminate .
 ./luminate -version
 ```
 
-Run directly:
+The native binary reads exported environment variables. It does not load
+`.env` automatically. Start the gateway in a Bash terminal and enter the
+private token your clients will use.
 
 ```bash
+read -rs -p 'Gateway token: ' LUMINATE_AUTH_TOKEN
+printf '\n'
 LUMINATE_PROVIDER_ROUTES=openai=https://api.openai.com \
-LUMINATE_AUTH_TOKEN=development-token \
-LUMINATE_DB=/tmp/luminate-dev \
+LUMINATE_AUTH_TOKEN="${LUMINATE_AUTH_TOKEN:?A nonempty token is required for this example}" \
+LUMINATE_DB="$HOME/.luminate-oss" \
 ./luminate
+unset LUMINATE_AUTH_TOKEN
 ```
+
+In another Bash terminal, use the same provider store for the dashboard.
+Export the optional OAuth variables and public URL in that terminal before
+starting the dashboard if you want external sign-in.
+
+```bash
+read -rs -p 'Dashboard password: ' LUMINATE_UI_PASSWORD
+printf '\n'
+LUMINATE_TRANSPORT=ui \
+LUMINATE_UI_USERNAME=admin \
+LUMINATE_UI_PASSWORD="$LUMINATE_UI_PASSWORD" \
+LUMINATE_UI_STORES="openai=$HOME/.luminate-oss/openai" \
+./luminate
+unset LUMINATE_UI_PASSWORD
+```
+
+Native defaults are `LUMINATE_TRANSPORT=proxy` and
+`LUMINATE_ADDR=127.0.0.1:7080`. The `ui` transport uses
+`LUMINATE_UI_ADDR=127.0.0.1:9090`. To serve TLS directly on the native
+gateway, set both `LUMINATE_TLS_CERT` and `LUMINATE_TLS_KEY` to file paths.
+The supplied Compose stack sets the internal addresses and transport for
+each service and expects TLS termination at a reverse proxy.
 
 ## License
 

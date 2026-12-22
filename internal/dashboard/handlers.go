@@ -549,7 +549,7 @@ func ruleRowMatchesRoute(row RuleRow, provider, id string) bool {
 }
 
 func (s *server) render(w http.ResponseWriter, r *http.Request, name string, data pageData) {
-	data.Username = s.opts.Username
+	data.Username, _ = r.Context().Value(authenticatedUserKey{}).(string)
 	data.CSRFToken = s.formToken(s.requestCookie(r, "luminate_session"))
 	var output bytes.Buffer
 	if err := s.tpl.ExecuteTemplate(&output, name, data); err != nil {

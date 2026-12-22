@@ -190,7 +190,7 @@ func TestDashboardSessionExpiryRotationAndRestart(t *testing.T) {
 	if newCookie.Value == oldCookie.Value || authRequest(handler, "GET", "/api/summary", nil, oldCookie).Code != http.StatusUnauthorized {
 		t.Fatal("login failed to rotate and revoke the old session")
 	}
-	s.sessions[newCookie.Value] = time.Now().Add(-time.Second)
+	s.sessions[newCookie.Value] = loginSession{actor: "admin", expires: time.Now().Add(-time.Second)}
 	if got := authRequest(handler, "GET", "/api/summary", nil, newCookie).Code; got != http.StatusUnauthorized {
 		t.Fatalf("expired session = %d", got)
 	}

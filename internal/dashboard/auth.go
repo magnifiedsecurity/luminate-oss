@@ -24,6 +24,11 @@ const (
 
 type authenticatedUserKey struct{}
 
+type loginSession struct {
+	actor   string
+	expires time.Time
+}
+
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -38,6 +43,14 @@ func (s *server) handler() http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("/login", s.handleLogin)
+	for _, provider := range s.opts.providers {
+		mux.HandleFunc("GET "+provider.path(), func(w http.ResponseWriter, r *http.Request) {
+			s.beginIdentityLogin(w, r, provider)
+		})
+		mux.HandleFunc("GET "+provider.path()+"/callback", func(w http.ResponseWriter, r *http.Request) {
+			s.completeIdentityLogin(w, r, provider)
+		})
+	}
 	protected := http.NewServeMux()
 	protected.HandleFunc("/logout", s.handleLogout)
 	protected.Handle("/", s.routes())
@@ -52,18 +65,20 @@ func (s *server) auth(next http.Handler) http.Handler {
 			http.Error(w, "dashboard credentials are not configured", http.StatusServiceUnavailable)
 			return
 		}
-		authenticated := s.validSession(r)
+		actor := s.sessionActor(r)
 		// Keep explicit Basic Auth available for scripts and the summary API.
 		// Browsers use the login form and never receive a Basic Auth challenge.
-		if !authenticated && r.Header.Get("Authorization") != "" {
+		if actor == "" && r.Header.Get("Authorization") != "" {
 			if !s.allowLogin() {
 				loginRateLimited(w)
 				return
 			}
 			user, password, ok := r.BasicAuth()
-			authenticated = ok && s.validCredentials(user, password)
+			if ok && s.validCredentials(user, password) {
+				actor = s.opts.Username
+			}
 		}
-		if !authenticated {
+		if actor == "" {
 			if strings.HasPrefix(r.URL.Path, "/api/") || r.Method != http.MethodGet || r.Header.Get("Authorization") != "" {
 				http.Error(w, "authentication required", http.StatusUnauthorized)
 			} else {
@@ -71,7 +86,7 @@ func (s *server) auth(next http.Handler) http.Handler {
 			}
 			return
 		}
-		r = r.WithContext(context.WithValue(r.Context(), authenticatedUserKey{}, s.opts.Username))
+		r = r.WithContext(context.WithValue(r.Context(), authenticatedUserKey{}, actor))
 		next.ServeHTTP(w, r)
 	})
 }
@@ -111,27 +126,27 @@ func (s *server) requestCookie(r *http.Request, name string) string {
 	return c.Value
 }
 
-func (s *server) validSession(r *http.Request) bool {
+func (s *server) sessionActor(r *http.Request) string {
 	token := s.requestCookie(r, "luminate_session")
 	if token == "" {
-		return false
+		return ""
 	}
 	s.authMu.Lock()
 	defer s.authMu.Unlock()
-	expires, ok := s.sessions[token]
-	if !ok || !time.Now().Before(expires) {
+	session, ok := s.sessions[token]
+	if !ok || !time.Now().Before(session.expires) {
 		delete(s.sessions, token)
-		return false
+		return ""
 	}
-	return true
+	return session.actor
 }
 
-func (s *server) startSession(w http.ResponseWriter, r *http.Request) bool {
+func (s *server) startSession(w http.ResponseWriter, r *http.Request, actor string) bool {
 	s.authMu.Lock()
 	defer s.authMu.Unlock()
 	now := time.Now()
-	for token, expires := range s.sessions {
-		if !now.Before(expires) {
+	for token, session := range s.sessions {
+		if !now.Before(session.expires) {
 			delete(s.sessions, token)
 		}
 	}
@@ -140,7 +155,7 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	token := newToken() + newToken()
-	s.sessions[token] = now.Add(sessionLifetime)
+	s.sessions[token] = loginSession{actor: actor, expires: now.Add(sessionLifetime)}
 	http.SetCookie(w, s.cookie(r, "luminate_session", token, sessionLifetime))
 	return true
 }
@@ -154,7 +169,7 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		next := loginReturnTo(r.URL.Query().Get("next"))
-		if s.validSession(r) {
+		if s.sessionActor(r) != "" {
 			http.Redirect(w, r, next, http.StatusSeeOther)
 			return
 		}
@@ -178,7 +193,7 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			s.renderLogin(w, r, next, "Invalid username or password.", http.StatusUnauthorized)
 			return
 		}
-		if !s.startSession(w, r) {
+		if !s.startSession(w, r, s.opts.Username) {
 			http.Error(w, "too many active sessions; try again later", http.StatusServiceUnavailable)
 			return
 		}
@@ -219,7 +234,8 @@ func (s *server) renderLogin(w http.ResponseWriter, r *http.Request, next, messa
 	var output bytes.Buffer
 	if err := s.tpl.ExecuteTemplate(&output, "login", struct {
 		CSRFToken, Next, Error string
-	}{token, next, message}); err != nil {
+		Providers              []identityProvider
+	}{token, next, message, s.opts.providers}); err != nil {
 		http.Error(w, "login rendering failed", http.StatusInternalServerError)
 		return
 	}
@@ -273,14 +289,14 @@ func loginReturnTo(raw string) string {
 		return "/"
 	}
 	u, err := url.ParseRequestURI(raw)
-	if err != nil || u.IsAbs() || u.Host != "" || strings.HasPrefix(u.Path, "//") || strings.ContainsAny(u.Path, "\\\r\n") || u.Path == "/login" || u.Path == "/logout" {
+	if err != nil || u.IsAbs() || u.Host != "" || strings.HasPrefix(u.Path, "//") || strings.ContainsAny(u.Path, "\\\r\n") || u.Path == "/login" || strings.HasPrefix(u.Path, "/login/") || u.Path == "/logout" {
 		return "/"
 	}
 	return u.RequestURI()
 }
 
 func (s *server) allowLogin() bool {
-	// Limit the single configured admin account across all clients. This also
+	// Limit sign-in attempts across all methods and clients. This also
 	// works behind nginx without trusting spoofable client-IP headers.
 	s.authMu.Lock()
 	defer s.authMu.Unlock()

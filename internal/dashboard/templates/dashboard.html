@@ -167,6 +167,7 @@
     }
     .nav-toggle-btn { display: none; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); cursor: pointer; }
     .topbar-actions { display: flex; align-items: center; gap: 8px; }
+    .account-name { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); cursor: pointer; text-decoration: none; }
     .icon-btn:hover { color: var(--blue); text-decoration: none; }
     .icon-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -459,6 +460,7 @@
       .quality-intro { flex-direction: column; }
     }
     @media (max-width: 520px) {
+      .account-name { display: none; }
       main { padding: 16px 14px 40px; }
       .topbar { padding: 12px 14px; }
       .stats { grid-template-columns: 1fr; }
@@ -514,7 +516,7 @@
         <div class="topbar-actions">
           {{if .Username}}
           <form method="post" action="/logout" style="display:flex; align-items:center; gap:8px; margin:0">
-            <span class="muted">{{.Username}}</span>
+            <span class="muted account-name" title="{{.Username}}">{{.Username}}</span>
             <input type="hidden" name="csrf" value="{{.CSRFToken}}">
             <button type="submit">Sign out</button>
           </form>

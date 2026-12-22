@@ -25,6 +25,7 @@ type Options struct {
 	Username        string
 	Password        string
 	CookieSecure    bool
+	providers       []identityProvider
 	Stores          []StoreRef
 	ReadTimeout     time.Duration
 	ShutdownTimeout time.Duration
@@ -61,7 +62,12 @@ func OptionsFromEnv() (Options, error) {
 			return Options{}, errors.New("LUMINATE_UI_COOKIE_SECURE must be true or false")
 		}
 	}
+	providers, err := identityProvidersFromEnv(secure)
+	if err != nil {
+		return Options{}, err
+	}
 	return Options{
+		providers:       providers,
 		Addr:            addr,
 		Username:        user,
 		Password:        pass,
@@ -120,16 +126,18 @@ func ListenAndServe(opts Options) error {
 }
 
 type server struct {
-	snapshots snapshotCache
-	opts      Options
-	tpl       *template.Template
-	csrfKey   string
-	ruleMu    sync.Mutex
-	findingMu sync.Mutex
-	authMu    sync.Mutex
-	sessions  map[string]time.Time
-	attempts  float64
-	refilled  time.Time
+	snapshots      snapshotCache
+	opts           Options
+	tpl            *template.Template
+	csrfKey        string
+	ruleMu         sync.Mutex
+	findingMu      sync.Mutex
+	authMu         sync.Mutex
+	sessions       map[string]loginSession
+	pending        map[string]pendingLogin
+	identityClient *http.Client
+	attempts       float64
+	refilled       time.Time
 }
 
 func newServer(opts Options) *server {
@@ -139,7 +147,12 @@ func newServer(opts Options) *server {
 			"assetVersion": func() string { return dashboardScriptVersion },
 		}).Parse(pageTemplates + loginTemplate)),
 		csrfKey:  newToken() + newToken(),
-		sessions: make(map[string]time.Time),
+		sessions: make(map[string]loginSession),
+		pending:  make(map[string]pendingLogin),
+		identityClient: &http.Client{
+			Timeout:       6 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 		attempts: loginBurst,
 		refilled: time.Now(),
 	}
