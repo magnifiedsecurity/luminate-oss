@@ -594,7 +594,11 @@ detector; customized patterns and other operator settings remain intact.
 Historical evidence is not rewritten during upgrades—clear it if earlier masked
 findings may contain private-key material.
 
-`/api/summary` returns the authenticated JSON summary.
+On the dashboard (port 9090), `GET /api/summary` requires a dashboard
+session or Basic credentials and returns aggregate statistics. On the
+gateway (port 7080), that path can reach the default provider instead.
+See the [threat model and endpoint inventory](THREAT_MODEL.md) for access
+requirements and deployment controls.
 
 ### Activity Tracing
 

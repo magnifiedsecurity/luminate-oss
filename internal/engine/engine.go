@@ -130,6 +130,7 @@ type InspectOptions struct {
 type Engine struct {
 	store           *store.Store
 	inspectionSlots chan struct{}
+	scanSlots       chan struct{}
 
 	mu   sync.Mutex
 	plan atomic.Pointer[compiledPolicy]
@@ -175,6 +176,7 @@ func (e *Engine) SetProfile(profile string) {
 func New(s *store.Store) *Engine {
 	return &Engine{
 		store:           s,
+		scanSlots:       make(chan struct{}, min(8, runtime.GOMAXPROCS(0))-1),
 		inspectionSlots: make(chan struct{}, max(1, runtime.GOMAXPROCS(0)*2)),
 		profile:         "balanced",
 	}
@@ -233,13 +235,8 @@ func (e *Engine) InspectWithOptions(data, source string, opts InspectOptions) (I
 	if err != nil {
 		return InspectResult{}, err
 	}
-	text := prepareText(data)
-	for _, candidate := range plan.rules {
-		if candidate.filter != nil && !candidate.filter(&text) {
-			continue
-		}
+	for candidate, locs := range e.matchRules(ctx, data, plan.rules) {
 		rule := candidate.rule
-		locs := candidate.re.FindAllStringIndex(data, maxMatchesPerRule+1)
 		if len(locs) > maxMatchesPerRule {
 			return InspectResult{}, fmt.Errorf("rule %q exceeds inspection match limit", rule.Name)
 		}
@@ -282,6 +279,10 @@ func (e *Engine) InspectWithOptions(data, source string, opts InspectOptions) (I
 				spans = append(spans, maskSpan{start: l.start, end: l.end, name: rule.Name})
 			}
 		}
+	}
+
+	if err := ctx.Err(); err != nil {
+		return InspectResult{}, err
 	}
 
 	// Prepare once even for finding-heavy requests. Evidence windows can

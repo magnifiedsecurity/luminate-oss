@@ -9,7 +9,7 @@ import (
 	"luminate/internal/store"
 )
 
-func (s *server) snapshot() Snapshot {
+func (s *server) loadSnapshot() Snapshot {
 	var snap Snapshot
 	snap.GeneratedAt = time.Now().UTC().Format(time.RFC3339)
 

@@ -169,6 +169,51 @@ func TestProviderAuthMWBypassesOnlyConfiguredProvider(t *testing.T) {
 	}
 }
 
+func TestSummaryPathUsesGatewayRouting(t *testing.T) {
+	const path = "/api/summary"
+	for _, tc := range []struct {
+		name, fallback string
+		exempt, token  bool
+		want           int
+	}{
+		{"no default", "", false, true, http.StatusNotFound},
+		{"protected default", "local", false, false, http.StatusProxyAuthRequired},
+		{"authenticated default", "local", false, true, http.StatusNoContent},
+		{"exempt default", "local", true, false, http.StatusNoContent},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stub := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != path {
+					t.Errorf("default provider received path %q", r.URL.Path)
+				}
+				w.WriteHeader(http.StatusNoContent)
+			})
+			gateway, err := NewProviderGatewayWithDefault(map[string]http.Handler{"local": stub}, tc.fallback)
+			if err != nil {
+				t.Fatal(err)
+			}
+			opts := Options{
+				AuthToken:       "example",
+				Routes:          []ProviderRoute{{Name: "local"}},
+				DefaultProvider: tc.fallback,
+			}
+			if tc.exempt {
+				opts.UnauthenticatedProviders = map[string]bool{"local": true}
+			}
+			handler := authForOptionsMW(gateway, opts)
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			if tc.token {
+				req.Header.Set("Proxy-Authorization", "Bearer example")
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("GET %s returned %d, want %d", path, rec.Code, tc.want)
+			}
+		})
+	}
+}
+
 func TestProviderAuthMWBypassesDefaultUnauthenticatedProvider(t *testing.T) {
 	called := 0
 	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

@@ -20,16 +20,30 @@ func previewSummary(req RequestRow) string {
 	if raw == "[redacted]" {
 		return "Preview hidden by storage redaction"
 	}
-	if json.Valid([]byte(raw)) {
-		var value any
-		if err := json.Unmarshal([]byte(raw), &value); err == nil {
-			if text := firstPreviewText(value); text != "" {
-				return truncate(strings.Join(strings.Fields(text), " "), 280)
-			}
+	var value any
+	if json.Unmarshal([]byte(raw), &value) == nil {
+		if text := firstPreviewText(value); text != "" {
+			return compactPreview(text)
 		}
 	}
-	readable := storedPreviewText(req)
-	return truncate(strings.Join(strings.Fields(readable), " "), 280)
+	return compactPreview(storedPreviewText(req))
+}
+
+// List pages need just the first line of summary text, even when a stored
+// preview contains thousands of words.
+func compactPreview(text string) string {
+	const limit = 280
+	var out strings.Builder
+	for word := range strings.FieldsSeq(text) {
+		if out.Len() > 0 {
+			out.WriteByte(' ')
+		}
+		out.WriteString(word[:min(len(word), limit+2-out.Len())])
+		if out.Len() > limit {
+			break
+		}
+	}
+	return truncate(out.String(), limit)
 }
 
 func firstPreviewText(value any) string {

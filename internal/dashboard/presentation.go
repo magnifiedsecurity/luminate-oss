@@ -428,9 +428,9 @@ func filterFindings(rows []FindingRow, f Filters) []FindingRow {
 			continue
 		}
 		out = append(out, row)
-	}
-	if len(out) > 500 {
-		return out[:500]
+		if len(out) == 500 {
+			break
+		}
 	}
 	return out
 }
@@ -452,9 +452,9 @@ func filterSessions(rows []SessionRow, f Filters) []SessionRow {
 			continue
 		}
 		out = append(out, row)
-	}
-	if len(out) > 500 {
-		return out[:500]
+		if len(out) == 500 {
+			break
+		}
 	}
 	return out
 }
@@ -496,9 +496,9 @@ func filterRules(rows []RuleRow, f Filters) []RuleRow {
 			continue
 		}
 		out = append(out, row)
-	}
-	if len(out) > 500 {
-		return out[:500]
+		if len(out) == 500 {
+			break
+		}
 	}
 	return out
 }

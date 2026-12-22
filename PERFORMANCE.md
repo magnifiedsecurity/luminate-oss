@@ -46,6 +46,26 @@ conditions. It required 22 full regex evaluations per scan in this test.
 The ordinary text required zero. Broad expressions, long code prompts,
 large tool results and many findings can be considerably slower.
 
+## Large code requests and dashboard filters
+
+On the same CPU with Go 1.26.12 and `GOMAXPROCS=16`, a 1 MiB synthetic code
+review took 5.26 s per inspection with serial scanning and 1.02 s with bounded
+parallel scanning. This benchmark includes the production profile and journal
+writes. It excludes HTTP, JSON decoding and model generation. The short runs
+used two serial inspections and three parallel inspections.
+
+For inputs of at least 32 KiB, each engine shares up to seven helper workers
+across inspections. Each regex sees the full input. The caller consumes
+results in rule order. This trades more CPU during an individual scan for
+lower latency when cores are available.
+
+Filtering a synthetic dashboard journal with 64 large JSON previews took
+101 ms per request before caching and 0.88 ms with an unchanged, warm snapshot.
+This measures server-side filtering and rendering. First loads and changes to
+traffic, reviews or rules still require a rebuild. The dashboard checks file
+identity, size, mode and modification time on each request and refreshes the
+timeline at UTC midnight.
+
 ## Run the benchmarks
 
 ```bash
@@ -55,6 +75,10 @@ go test ./internal/proxy -run '^$' \
   -bench 'BenchmarkSwarmGateway/clients_50$' -benchtime=10000x -benchmem
 go test ./internal/engine -run '^$' \
   -bench 'Benchmark(Custom)?Detection$' -count=2 -benchmem
+go test ./internal/engine -run '^$' \
+  -bench '^BenchmarkFullInspection$' -benchtime=3x -benchmem
+go test ./internal/dashboard -run '^$' \
+  -bench '^BenchmarkDashboardNavigation$' -benchtime=50x -benchmem
 ```
 
 ## How the gateway reduces latency

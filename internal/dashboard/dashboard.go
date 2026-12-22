@@ -120,6 +120,7 @@ func ListenAndServe(opts Options) error {
 }
 
 type server struct {
+	snapshots snapshotCache
 	opts      Options
 	tpl       *template.Template
 	csrfKey   string
