@@ -1,0 +1,39 @@
+# Rule Type: Compliance
+# Tests for rules: compliance_hipaa_npi, compliance_hipaa_icd10,
+#   compliance_pci_cvv, compliance_pci_track_data, compliance_pci_pin,
+#   compliance_gdpr_data_transfer, compliance_pii_in_logs, compliance_pii_in_url
+
+--- compliance_hipaa_npi ---
+NPI = 1234567890
+National Provider Identifier: 9876543210
+
+--- compliance_hipaa_icd10 ---
+Diagnosis code: E11.9
+ICD-10: J06.9
+DX code: A00.0
+
+--- compliance_pci_cvv ---
+CVV2 = 123
+Card security code: 4567
+CVC2: 789
+
+--- compliance_pci_track_data ---
+%B4111111111111111^SMITH/JOHN A^250122100000000?
+;4111111111111111=250122100000000?
+
+--- compliance_pci_pin ---
+PIN = 1234
+Encrypted PIN: A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4
+
+--- compliance_gdpr_data_transfer ---
+Transfer personal data to third party vendor in China
+Export user data into external storage outside the EU
+
+--- compliance_pii_in_logs ---
+logger.info("User SSN: " + ssn)
+console.log("Password: " + password)
+fmt.Println("API key:", api_key)
+
+--- compliance_pii_in_url ---
+https://example.com/api?ssn=123-45-6789
+https://api.example.com/data?api_key={{.Stripe}}

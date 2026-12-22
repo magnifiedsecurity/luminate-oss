@@ -1,0 +1,92 @@
+name: luminate-oss
+
+x-luminate-runtime: &luminate-runtime
+  image: luminate-oss:latest
+  pull_policy: never
+  restart: unless-stopped
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: 256
+  stop_grace_period: 25s
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  gateway:
+    <<: *luminate-runtime
+    build:
+      context: .
+      args:
+        LUMINATE_VERSION: ${LUMINATE_VERSION:-dev}
+        LUMINATE_COMMIT: ${LUMINATE_COMMIT:-unknown}
+    environment:
+      LUMINATE_TRANSPORT: proxy
+      LUMINATE_ADDR: "0.0.0.0:7080"
+      LUMINATE_DB: /data/luminate
+      LUMINATE_AUTH_TOKEN: ${LUMINATE_AUTH_TOKEN:?run ./install.sh --route openai=https://api.openai.com}
+      LUMINATE_PROVIDER_ROUTES: ${LUMINATE_PROVIDER_ROUTES:-}
+      LUMINATE_DEFAULT_PROVIDER: ${LUMINATE_DEFAULT_PROVIDER:-}
+      LUMINATE_UNAUTHENTICATED_PROVIDERS: ${LUMINATE_UNAUTHENTICATED_PROVIDERS:-}
+      LUMINATE_MODE: ${LUMINATE_MODE:-enforce}
+      LUMINATE_STREAM_MODE: ${LUMINATE_STREAM_MODE:-buffer}
+      LUMINATE_REDACT_STORAGE: ${LUMINATE_REDACT_STORAGE:-mask}
+      LUMINATE_REDACT_TRAFFIC: ${LUMINATE_REDACT_TRAFFIC:-none}
+      LUMINATE_RULE_PROFILE: ${LUMINATE_RULE_PROFILE:-prod}
+      LUMINATE_TRUSTED_PROXIES: ${LUMINATE_TRUSTED_PROXIES:-}
+      LUMINATE_MAX_BODY: ${LUMINATE_MAX_BODY:-10485760}
+      LUMINATE_MAX_RESP_INSPECT: ${LUMINATE_MAX_RESP_INSPECT:-1048576}
+      LUMINATE_UPSTREAM_TIMEOUT: ${LUMINATE_UPSTREAM_TIMEOUT:-120}
+      LUMINATE_READ_TIMEOUT: ${LUMINATE_READ_TIMEOUT:-120}
+      LUMINATE_RATE_RPS: ${LUMINATE_RATE_RPS:-50}
+      LUMINATE_RATE_BURST: ${LUMINATE_RATE_BURST:-100}
+      LUMINATE_METRICS_URL: ${LUMINATE_METRICS_URL:-}
+      LUMINATE_METRICS_API_KEY: ${LUMINATE_METRICS_API_KEY:-}
+      LUMINATE_METRICS_FORMAT: ${LUMINATE_METRICS_FORMAT:-json}
+      LUMINATE_METRICS_SERVICE: ${LUMINATE_METRICS_SERVICE:-luminate}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${LUMINATE_BIND_HOST:-127.0.0.1}:${LUMINATE_PORT:-7080}:7080"
+    volumes:
+      - luminate-data:/data/luminate
+    healthcheck:
+      test: ["CMD", "/luminate", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+
+  dashboard:
+    <<: *luminate-runtime
+    build:
+      context: .
+      args:
+        LUMINATE_VERSION: ${LUMINATE_VERSION:-dev}
+        LUMINATE_COMMIT: ${LUMINATE_COMMIT:-unknown}
+    environment:
+      LUMINATE_TRANSPORT: ui
+      LUMINATE_UI_ADDR: "0.0.0.0:9090"
+      LUMINATE_UI_USERNAME: ${LUMINATE_UI_USERNAME:?run ./install.sh --route openai=https://api.openai.com}
+      LUMINATE_UI_PASSWORD: ${LUMINATE_UI_PASSWORD:?run ./install.sh --route openai=https://api.openai.com}
+      LUMINATE_DASHBOARD_PUBLIC_URL: ${LUMINATE_DASHBOARD_PUBLIC_URL:-}
+      LUMINATE_UI_COOKIE_SECURE: ${LUMINATE_UI_COOKIE_SECURE:-}
+      LUMINATE_UI_STORES: ${LUMINATE_UI_STORES:-openai=/data/luminate}
+    ports:
+      - "${LUMINATE_UI_BIND_HOST:-127.0.0.1}:${LUMINATE_UI_PORT:-9090}:9090"
+    volumes:
+      - luminate-data:/data/luminate
+    healthcheck:
+      test: ["CMD", "/luminate", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+
+volumes:
+  luminate-data:

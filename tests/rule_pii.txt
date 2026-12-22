@@ -1,0 +1,53 @@
+# Rule Type: PII (Personally Identifiable Information)
+# Tests for rules: pii_email, pii_ssn, pii_credit_card, pii_phone_us,
+#   pii_ipv4_private, pii_iban, pii_date_of_birth, pii_passport,
+#   pii_drivers_license, pii_us_bank_routing, pii_crypto_address,
+#   pii_ipv6, pii_swift_bic, pii_health_member_id
+
+--- pii_email ---
+Contact us at john.doe@example.com for support.
+
+--- pii_ssn ---
+Employee SSN: 123-45-6789
+
+--- pii_credit_card ---
+Visa card on file: [redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card]
+Mastercard: [redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card]
+Amex: [redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card][redacted:pii_credit_card]
+
+--- pii_phone_us ---
+Call us at (555) 123-4567 or +1-555-987-6543
+
+--- pii_ipv4_private ---
+Internal server at 192.168.1.100
+Database on 10.0.0.5
+App server 172.16.0.1
+
+--- pii_iban ---
+IBAN: DE89370400440532013000
+
+--- pii_date_of_birth ---
+DOB: 15/03/1990
+Date of birth: 01-12-1985
+
+--- pii_passport ---
+Passport number: AB1234567
+
+--- pii_drivers_license ---
+Driver's license: D1234567
+
+--- pii_us_bank_routing ---
+Routing number: 021000021
+
+--- pii_crypto_address ---
+Bitcoin: [redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address][redacted:pii_crypto_address]
+Ethereum: 0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb
+
+--- pii_ipv6 ---
+Server at 2001:0db8:85a3:0000:0000:8a2e:0370:7334
+
+--- pii_swift_bic ---
+SWIFT code: DEUTDEFF
+
+--- pii_health_member_id ---
+Member ID: MRN-123456789

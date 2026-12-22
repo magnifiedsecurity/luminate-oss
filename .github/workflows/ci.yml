@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.x"
+          cache: false
+      - name: Format
+        run: test -z "$(gofmt -l .)"
+      - name: Test
+        run: go test -race ./...
+      - name: Fuzz inspection parser
+        run: go test ./internal/proxy -run '^$' -fuzz=FuzzInspectionView -fuzztime=10s -parallel=2
+      - name: Check regex prefilter against Go regexp
+        run: go test ./internal/engine -run '^$' -fuzz=FuzzPrefilter -fuzztime=10s -parallel=2
+      - name: Vet
+        run: go vet ./...
+      - name: Static analysis
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.7.0 ./...
+      - name: Validate scripts
+        run: |
+          bash -n install.sh
+          bash -n client.sh
+      - name: Validate Compose
+        env:
+          LUMINATE_AUTH_TOKEN: test-token
+          LUMINATE_PROVIDER_ROUTES: openai=https://api.openai.com
+          LUMINATE_UI_STORES: openai=/data/luminate/openai
+          LUMINATE_UI_USERNAME: admin
+          LUMINATE_UI_PASSWORD: test-password
+        run: docker compose --env-file /dev/null config --quiet
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build --build-arg LUMINATE_VERSION=ci -t luminate-oss:ci .

@@ -1,0 +1,1435 @@
+
+{{define "head"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Luminate OSS - {{.Title}}</title>
+  {{/* This script's exact text is allow-listed by SHA-256 hash in the
+       Content-Security-Policy header (script-src) since CSP here has no
+       'unsafe-inline'. Editing so much as a character requires recomputing
+       the hash and updating the CSP header, or the browser will silently
+       drop it and the saved theme will stop restoring on page load. */}}
+  <script>
+    try {
+      var t = localStorage.getItem("luminate-theme");
+      if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+    } catch (e) {}
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f3f5fa;
+      --bg-2: #eef1f8;
+      --panel: #ffffff;
+      --panel-2: #eef1f8;
+      --panel-3: #ffffff;
+      --rail: #ffffff;
+      --text: #171a22;
+      --muted: #5b6478;
+      --line: rgba(31, 42, 71, .10);
+      --line-strong: rgba(31, 42, 71, .18);
+      --blue: #3f6fd8;
+      --cyan: #7c5cd6;
+      --teal: #12925f;
+      --red: #d92d44;
+      --red-2: #d8613f;
+      --amber: #c9862a;
+      --green: #12925f;
+      --ink: #eef1f5;
+      --accent-gradient: linear-gradient(120deg, #3f6fd8, #7c5cd6);
+      --danger-gradient: linear-gradient(120deg, #d92d44, #d8613f);
+      --shadow: 0 18px 44px -28px rgba(31, 42, 71, .18);
+      --glow: 0 0 0 1px var(--line), 0 18px 38px -30px rgba(63, 111, 216, .22);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0c0e13;
+        --bg-2: #0f1219;
+        --panel: #1b1c20;
+        --panel-2: #23252c;
+        --panel-3: #2a2c35;
+        --rail: #0f1219;
+        --text: #eef0f4;
+        --muted: #a4a8b3;
+        --line: rgba(158, 170, 204, .14);
+        --line-strong: rgba(158, 170, 204, .26);
+        --blue: #5b8def;
+        --cyan: #a78bfa;
+        --teal: #2fc98d;
+        --red: #f0465a;
+        --red-2: #ef7a5d;
+        --amber: #f2b34d;
+        --green: #2fc98d;
+        --ink: #090a0e;
+        --accent-gradient: linear-gradient(120deg, #5b8def, #a78bfa);
+        --danger-gradient: linear-gradient(120deg, #f0465a, #ef7a5d);
+        --shadow: 0 18px 44px -24px rgba(0, 0, 0, .85);
+        --glow: 0 0 0 1px var(--line), 0 18px 38px -28px rgba(91, 141, 239, .42);
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #0c0e13;
+      --bg-2: #0f1219;
+      --panel: #1b1c20;
+      --panel-2: #23252c;
+      --panel-3: #2a2c35;
+      --rail: #0f1219;
+      --text: #eef0f4;
+      --muted: #a4a8b3;
+      --line: rgba(158, 170, 204, .14);
+      --line-strong: rgba(158, 170, 204, .26);
+      --blue: #5b8def;
+      --cyan: #a78bfa;
+      --teal: #2fc98d;
+      --red: #f0465a;
+      --red-2: #ef7a5d;
+      --amber: #f2b34d;
+      --green: #2fc98d;
+      --ink: #090a0e;
+      --accent-gradient: linear-gradient(120deg, #5b8def, #a78bfa);
+      --danger-gradient: linear-gradient(120deg, #f0465a, #ef7a5d);
+      --shadow: 0 18px 44px -24px rgba(0, 0, 0, .85);
+      --glow: 0 0 0 1px var(--line), 0 18px 38px -28px rgba(91, 141, 239, .42);
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
+    body {
+      margin: 0; color: var(--text);
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+      background:
+        radial-gradient(1100px 620px at 16% -10%, color-mix(in srgb, var(--blue) 12%, transparent), transparent 55%),
+        var(--bg);
+      background-attachment: fixed;
+    }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { color: var(--text); text-decoration: underline; }
+    ::selection { background: color-mix(in srgb, var(--blue) 36%, transparent); }
+    /* Scrollbars */
+    * { scrollbar-width: thin; scrollbar-color: var(--panel-3) transparent; }
+    *::-webkit-scrollbar { height: 10px; width: 10px; }
+    *::-webkit-scrollbar-thumb { background: var(--panel-3); border-radius: 999px; }
+
+    /* ---------- Sidebar shell ---------- */
+    #nav-toggle { display: none; }
+    .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
+    .scrim { display: none; }
+    .rail {
+      background: var(--rail);
+      border-right: 1px solid var(--line);
+      display: flex; flex-direction: column;
+      padding: 16px 12px 14px; gap: 18px;
+      position: sticky; top: 0; align-self: start;
+      height: 100vh; overflow-y: auto;
+    }
+    .brand {
+      display: flex; flex-direction: column; align-items: center; text-align: center;
+      gap: 10px; padding: 8px 6px 14px; text-decoration: none;
+      border-bottom: 1px solid var(--line); margin-bottom: 2px;
+    }
+    .brand-logo { display: block; height: 28px; width: auto; max-width: 100%; object-fit: contain; filter: brightness(0); }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) .brand-logo { filter: brightness(0) invert(1); }
+    }
+    :root[data-theme="dark"] .brand-logo { filter: brightness(0) invert(1); }
+    .brand-product { font-size: 15.5px; font-weight: 750; letter-spacing: 0; color: var(--text); }
+    nav.primary { display: flex; flex-direction: column; gap: 2px; }
+    .nav-section-label { font-size: 10.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); padding: 10px 10px 6px; }
+    nav.primary a {
+      display: flex; align-items: center; gap: 10px;
+      padding: 9px 10px; border-radius: 8px;
+      color: var(--muted); font-weight: 600; font-size: 13.5px;
+      text-decoration: none; border: 1px solid transparent; position: relative;
+    }
+    nav.primary a svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    nav.primary a:hover { color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); text-decoration: none; }
+    nav.primary a.active { color: var(--blue); background: color-mix(in srgb, var(--blue) 10%, transparent); border-color: color-mix(in srgb, var(--blue) 32%, transparent); text-decoration: none; }
+    nav.primary a.active::before { content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--blue); }
+    .nav-badge { margin-left: auto; font-size: 10.5px; font-weight: 700; color: var(--red); background: color-mix(in srgb, var(--red) 16%, transparent); border: 1px solid color-mix(in srgb, var(--red) 36%, transparent); border-radius: 999px; padding: 1px 7px; font-variant-numeric: tabular-nums; }
+    .rail-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
+    .rail-status { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--teal) 9%, transparent); border: 1px solid color-mix(in srgb, var(--teal) 24%, transparent); }
+    .rail-status .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 4px color-mix(in srgb, var(--teal) 16%, transparent); flex: none; }
+    .rail-status-copy { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+    .rail-status-copy strong { font-size: 12px; font-weight: 700; color: var(--teal); }
+    .rail-status-copy span { font-size: 10.5px; color: var(--muted); }
+
+    /* ---------- Topbar ---------- */
+    .content-col { min-width: 0; display: flex; flex-direction: column; }
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 14px 24px;
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      backdrop-filter: saturate(150%) blur(10px);
+      -webkit-backdrop-filter: saturate(150%) blur(10px);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav-toggle-btn { display: none; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); cursor: pointer; }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; }
+    .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); cursor: pointer; text-decoration: none; }
+    .icon-btn:hover { color: var(--blue); text-decoration: none; }
+    .icon-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .theme-toggle .icon-sun { display: none; }
+    .theme-toggle .icon-moon { display: inline-flex; }
+    :root[data-theme="dark"] .theme-toggle .icon-sun { display: inline-flex; }
+    :root[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) .theme-toggle .icon-sun { display: inline-flex; }
+      :root:not([data-theme="light"]) .theme-toggle .icon-moon { display: none; }
+    }
+
+    main { max-width: 1320px; margin: 0 auto; padding: 24px 24px 56px; width: 100%; }
+    .grid { display: grid; gap: 14px; }
+    .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .panel {
+      position: relative; background: var(--panel);
+      border: 1px solid var(--line); border-radius: 14px; padding: 20px;
+      box-shadow: var(--shadow); min-width: 0; max-width: 100%; overflow: hidden;
+    }
+    .panel > *:first-child { margin-top: 0; }
+    .dashboard-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 20px; }
+    .dashboard-heading h1 { margin-bottom: 5px; }
+    .eyebrow { color: var(--cyan); font-size: 11px; font-weight: 760; letter-spacing: .11em; text-transform: uppercase; }
+    .dashboard-subtitle { color: var(--muted); margin: 0; max-width: 600px; }
+    .stat { display: flex; flex-direction: column; gap: 2px; min-height: 158px; padding: 20px; }
+    .stat::before {
+      content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+      background: linear-gradient(180deg, color-mix(in srgb, white 10%, transparent), transparent 40%);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none;
+    }
+    .stat-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .stat-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: none; color: var(--blue); border: 1px solid color-mix(in srgb, var(--blue) 22%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--blue) 10%, transparent); }
+    .stat-icon svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .stat--blk .stat-icon { color: var(--red); border-color: color-mix(in srgb, var(--red) 24%, transparent); background: color-mix(in srgb, var(--red) 10%, transparent); }
+    .stat .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0; font-weight: 650; }
+    .stat .value { font-size: 33px; line-height: 1.15; font-weight: 800; margin-top: 15px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .stat .hint { color: var(--muted); margin-top: 3px; font-size: 12.5px; }
+    .stat .hint strong { color: var(--text); font-weight: 700; }
+    h1 { margin: 0 0 18px; font-size: 27px; line-height: 1.2; font-weight: 800; letter-spacing: -.01em; }
+    h2 { margin: 0 0 14px; font-size: 15px; font-weight: 750; letter-spacing: 0; }
+    h3 { margin: 20px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0; color: var(--muted); }
+
+    .bar { display: grid; grid-template-columns: minmax(120px, 1fr) 4fr 44px; align-items: center; gap: 12px; margin: 7px 0; padding: 6px 8px; border-radius: 8px; }
+    .bar-link { color: inherit; text-decoration: none; transition: background .15s; }
+    .bar-link:hover { background: color-mix(in srgb, var(--text) 5%, transparent); text-decoration: none; }
+    .bar-link:hover .bar-label { color: var(--text); text-decoration: none; }
+    .bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 500; }
+    .bar-track { background: color-mix(in srgb, var(--text) 7%, transparent); height: 10px; border-radius: 999px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+    .bar-fill { height: 100%; min-width: 3px; border-radius: 999px; background: var(--accent-gradient); transition: width .5s cubic-bezier(.4, 0, .2, 1); }
+    .bar-fill.severity-critical, .bar-fill.action-block, .bar-fill.blocked { background: var(--danger-gradient); }
+    .bar-fill.severity-high { background: linear-gradient(90deg, var(--red), var(--red-2)); }
+    .bar-fill.severity-medium { background: linear-gradient(90deg, color-mix(in srgb, var(--amber) 55%, black), var(--amber)); }
+    .bar-fill.severity-warn, .bar-fill.flagged { background: linear-gradient(90deg, color-mix(in srgb, var(--amber) 55%, black), var(--amber)); }
+    .bar-fill.severity-low { background: linear-gradient(90deg, color-mix(in srgb, var(--muted) 60%, black), var(--muted)); }
+    .bar-fill.severity-info, .bar-fill.action-log, .bar-fill.clean { background: linear-gradient(90deg, color-mix(in srgb, var(--teal) 55%, black), var(--teal)); }
+    .bar-fill.action-redact { background: var(--accent-gradient); }
+    .bar-fill.confidence-high { background: linear-gradient(90deg, color-mix(in srgb, var(--teal) 55%, black), var(--teal)); }
+    .bar-fill.confidence-medium { background: linear-gradient(90deg, color-mix(in srgb, var(--amber) 55%, black), var(--amber)); }
+    .bar-fill.confidence-low { background: linear-gradient(90deg, color-mix(in srgb, var(--muted) 60%, black), var(--muted)); }
+    .bar-count { color: var(--text); text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+    .charts-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .chart-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+    .chart-heading h2 { margin: 0 0 3px; }
+    .chart-kicker { color: var(--muted); font-size: 12px; }
+    .chart-total { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .donut-layout { display: grid; grid-template-columns: 176px minmax(0, 1fr); align-items: center; gap: 24px; min-height: 190px; }
+    .donut-wrap { position: relative; width: 176px; height: 176px; margin: 0 auto; }
+    .donut { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 12px 22px rgba(0, 0, 0, .22)); }
+    .donut-track { fill: none; stroke: color-mix(in srgb, var(--text) 8%, transparent); stroke-width: 4.4; }
+    .donut-segment { fill: none; stroke: var(--chart-color, var(--cyan)); stroke-width: 4.4; transition: stroke-width .16s, filter .16s; }
+    .donut a:hover .donut-segment { stroke-width: 5.4; filter: brightness(1.14); }
+    .donut-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
+    .donut-value { color: var(--text); font-size: 28px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .donut-label { color: var(--muted); margin-top: 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+    .chart-legend { display: grid; align-content: center; gap: 5px; min-width: 0; }
+    .legend-row { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto auto; align-items: center; gap: 9px; min-height: 30px; padding: 5px 7px; border-radius: 8px; color: var(--text); }
+    .legend-row:hover { color: var(--text); text-decoration: none; background: color-mix(in srgb, var(--text) 5%, transparent); }
+    .legend-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--chart-color, var(--cyan)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--chart-color, var(--cyan)) 16%, transparent); }
+    .legend-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: capitalize; }
+    .legend-count { color: var(--text); font-weight: 720; font-variant-numeric: tabular-nums; }
+    .legend-share { width: 36px; color: var(--muted); text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; }
+    .chart-color-0 { --chart-color: var(--cyan); }
+    .chart-color-1 { --chart-color: var(--blue); }
+    .chart-color-2 { --chart-color: var(--teal); }
+    .chart-color-3 { --chart-color: var(--amber); }
+    .chart-color-4 { --chart-color: var(--red-2); }
+    .chart-color-5 { --chart-color: #b784e7; }
+    .chart-color-6 { --chart-color: #50c7c7; }
+    .chart-color-7 { --chart-color: var(--muted); }
+    .severity-critical, .action-block { --chart-color: var(--red); }
+    .severity-high { --chart-color: var(--red-2); }
+    .severity-medium { --chart-color: var(--amber); }
+    .severity-warn { --chart-color: var(--amber); }
+    .severity-low { --chart-color: var(--muted); }
+    .severity-info { --chart-color: var(--teal); }
+    .action-redact { --chart-color: var(--cyan); }
+    .action-log { --chart-color: var(--teal); }
+    .chart-empty { display: grid; place-items: center; min-height: 190px; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 12px; background: color-mix(in srgb, var(--text) 2%, transparent); }
+    .breakdown-grid { margin-top: 14px; }
+    .bar-panel .bar { margin-left: -8px; margin-right: -8px; }
+    .quality-panel { margin-top: 14px; }
+    .quality-intro { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 16px; }
+    .quality-intro h2 { margin-bottom: 4px; }
+    .quality-note { max-width: 560px; color: var(--muted); font-size: 12px; }
+    .quality-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .quality-metric { padding: 14px; border: 1px solid var(--line); border-radius: 11px; background: color-mix(in srgb, var(--text) 2.5%, transparent); }
+    .quality-label { color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+    .quality-value { margin-top: 7px; font-size: 25px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .quality-hint { margin-top: 5px; color: var(--muted); font-size: 11.5px; }
+    .quality-value.danger { color: var(--red); }
+    .quality-value.warning { color: var(--amber); }
+    .noise-table { min-width: 720px; }
+    .noise-table th:nth-child(1) { width: 34%; }
+    .noise-table td:not(:first-child), .noise-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+    .review-card { margin-top: 18px; padding: 15px; border: 1px solid var(--line-strong); border-radius: 11px; background: color-mix(in srgb, var(--blue) 6%, transparent); }
+    .review-card h3 { margin: 0 0 4px; color: var(--text); text-transform: none; font-size: 14px; }
+    .review-card p { margin: 0; }
+    .review-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .review-form button { width: auto; box-shadow: none; }
+    .review-confirm { background: linear-gradient(120deg, color-mix(in srgb, var(--teal) 70%, black), var(--teal)); }
+    .review-false { background: var(--danger-gradient); }
+    .review-reset { background: color-mix(in srgb, var(--text) 6%, transparent); border-color: var(--line-strong); color: var(--text); }
+    .quick-review { display: flex; gap: 6px; margin: 0; }
+    .quick-review button { width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 8px; box-shadow: none; display: inline-flex; align-items: center; justify-content: center; }
+    .quick-review button svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .quick-review .review-confirm { background: color-mix(in srgb, var(--teal) 13%, transparent); color: var(--teal); border-color: color-mix(in srgb, var(--teal) 34%, transparent); }
+    .quick-review .review-false { background: color-mix(in srgb, var(--red) 13%, transparent); color: var(--red); border-color: color-mix(in srgb, var(--red) 38%, transparent); }
+    .quick-review .review-confirm.active { background: var(--teal); color: #fff; border-color: transparent; }
+    .quick-review .review-false.active { background: var(--red); color: #fff; border-color: transparent; }
+
+    .timeline-scroll { width: 100%; max-width: 100%; overflow-x: auto; padding-bottom: 2px; }
+    .timeline-grid { display: grid; grid-template-columns: repeat(14, minmax(42px, 1fr)); gap: 8px; min-width: 760px; align-items: end; }
+    .timeline-col { display: grid; grid-template-rows: 18px 128px 18px; gap: 6px; min-width: 0; }
+    .timeline-count { color: var(--muted); font-size: 11px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
+    .timeline-track { display: flex; align-items: flex-end; height: 128px; padding: 0 4px; border-bottom: 1px solid var(--line-strong); border-radius: 6px 6px 0 0; background: repeating-linear-gradient(to top, color-mix(in srgb, var(--text) 3.5%, transparent) 0, color-mix(in srgb, var(--text) 3.5%, transparent) 31px, color-mix(in srgb, var(--text) 7%, transparent) 32px); }
+    .timeline-fill { width: 100%; background: linear-gradient(180deg, var(--blue), var(--cyan)); border-radius: 6px 6px 0 0; box-shadow: 0 0 14px -4px color-mix(in srgb, var(--blue) 75%, transparent); transition: height .5s cubic-bezier(.4, 0, .2, 1); }
+    .timeline-fill.empty { height: 0; background: transparent; box-shadow: none; }
+    .timeline-label { color: var(--muted); font-size: 11px; line-height: 1.2; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .filter-panel { padding: 16px 18px; margin-bottom: 16px; }
+    .filter-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .filter-panel-head h2 { margin: 0; font-size: 12.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; }
+    .filter-panel-actions { display: flex; align-items: center; gap: 12px; }
+    .filter-clear { font-size: 12px; font-weight: 650; color: var(--blue); }
+    .filter-clear:hover { color: var(--text); }
+    .filters { margin-bottom: 0; }
+    .filters-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; }
+    .filters label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; color: var(--muted); gap: 4px; }
+    .filters-grid select { min-height: 32px; padding: 7px 28px 7px 10px; font-size: 12.5px; background-position: calc(100% - 16px) 14px, calc(100% - 11px) 14px; }
+    .filters-grid input { min-height: 32px; padding: 7px 10px; font-size: 12.5px; }
+    .filters-search { display: flex; gap: 8px; }
+    .filters-search input { flex: 1; min-width: 0; }
+    .filters-search button { flex: none; }
+    input, select, button, textarea { width: 100%; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel-2); color: var(--text); padding: 10px 12px; font: inherit; transition: border-color .15s, box-shadow .15s, background .15s; }
+    input[type="checkbox"] { width: auto; min-width: 16px; height: 16px; padding: 0; accent-color: var(--blue); }
+    textarea { min-height: 96px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    input::placeholder { color: var(--muted); }
+    input:focus, select:focus, textarea:focus, button:focus-visible { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
+    select { appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 18px) 18px, calc(100% - 13px) 18px; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 32px; }
+    button { background: var(--accent-gradient); color: #fff; border-color: transparent; cursor: pointer; font-weight: 750; box-shadow: 0 8px 22px -14px color-mix(in srgb, var(--blue) 70%, transparent); }
+    button:hover { filter: brightness(1.08); }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; }
+    .toolbar button { width: auto; }
+    .small-button { width: auto; min-height: 32px; padding: 7px 10px; font-size: 12px; }
+    .secondary-button { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); border-color: var(--line-strong); box-shadow: none; }
+    .secondary-button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
+    .danger-button { background: var(--danger-gradient); color: #fff; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .form-grid .full { grid-column: 1 / -1; }
+    label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 650; }
+    .action-link { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 7px 11px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--cyan) 44%, transparent); color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, transparent); font-weight: 650; }
+    .action-link:hover { text-decoration: none; background: color-mix(in srgb, var(--blue) 18%, transparent); color: var(--text); }
+    .action-link.active { background: color-mix(in srgb, var(--blue) 20%, transparent); border-color: var(--blue); }
+    .bulk-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 0 0 12px; }
+    .bulk-actions form { margin: 0; }
+    .bulk-form { display: grid; grid-template-columns: minmax(180px, 1fr) auto; gap: 8px; align-items: center; max-width: 360px; }
+    .bulk-form select { min-height: 32px; padding: 7px 28px 7px 10px; background-position: calc(100% - 16px) 14px, calc(100% - 11px) 14px; }
+    .check-label { display: inline-flex; grid-template-columns: none; align-items: center; gap: 8px; color: var(--text); font-size: 13px; }
+    .rule-actions { display: grid; grid-template-columns: minmax(118px, 1fr) auto auto; gap: 8px; align-items: center; min-width: 278px; max-width: 340px; }
+    .rule-actions form { margin: 0; display: contents; }
+    .rule-toggle-form button { min-width: 78px; }
+    .rule-action-form select { min-height: 32px; padding: 7px 28px 7px 10px; background-position: calc(100% - 16px) 14px, calc(100% - 11px) 14px; }
+    .rule-action-form button { min-width: 58px; }
+
+    .table-wrap { width: 100%; max-width: 100%; overflow-x: auto; border-radius: 8px; border: 1px solid var(--line); }
+    table { width: 100%; border-collapse: collapse; }
+    .data-table { table-layout: fixed; min-width: 960px; }
+    .findings-table { border-collapse: separate; border-spacing: 0; }
+    .findings-table th:nth-child(1) { width: 48px; }
+    .findings-table th:nth-child(2) { width: 108px; }
+    .findings-table th:nth-child(3) { width: 88px; }
+    .findings-table th:nth-child(4) { width: 220px; }
+    .findings-table th:nth-child(5) { width: 110px; }
+    .findings-table th:nth-child(6) { width: 90px; }
+    .requests-table th:nth-child(1) { width: 108px; }
+    .requests-table th:nth-child(2) { width: 180px; }
+    .requests-table th:nth-child(3) { width: 170px; }
+    .requests-table th:nth-child(4) { width: 165px; }
+    .requests-table th:nth-child(5) { width: 100px; }
+    .related-findings-table th:nth-child(1) { width: 108px; }
+    .related-findings-table th:nth-child(2) { width: 220px; }
+    .related-findings-table th:nth-child(3) { width: 240px; }
+    .inspection-table th:nth-child(1) { width: 250px; }
+    .inspection-table th:nth-child(2) { width: 110px; }
+    .inspection-table th:nth-child(3) { width: 130px; }
+    .rules-table th:nth-child(1) { width: 72px; }
+    .rules-table th:nth-child(2) { width: 94px; }
+    .rules-table th:nth-child(3) { width: 86px; }
+    .rules-table th:nth-child(4) { width: 82px; }
+    .rules-table th:nth-child(5) { width: 82px; }
+    .rules-table th:nth-child(6) { width: 220px; }
+    .rules-table th:nth-child(7) { width: 92px; }
+    .rules-table th:nth-child(9) { width: 350px; }
+    th, td { padding: 11px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0; background: color-mix(in srgb, var(--text) 3.5%, transparent); white-space: nowrap; position: sticky; top: 0; }
+    tbody tr { transition: background .12s; }
+    tbody tr:hover { background: color-mix(in srgb, var(--text) 4.5%, transparent); }
+    .findings-table th { background: color-mix(in srgb, var(--text) 3.5%, var(--panel)); }
+    .findings-table tbody tr { transition: none; }
+    .findings-table tbody tr:hover { background: transparent; }
+    .findings-table tbody tr:hover > td { background: color-mix(in srgb, var(--text) 4.5%, var(--panel)); }
+    .findings-table button { transition: none; }
+    .findings-table button:hover { filter: none; border-color: currentColor; }
+    tbody tr:last-child td { border-bottom: none; }
+    td { overflow-wrap: anywhere; }
+    .select-cell { text-align: center; vertical-align: middle; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+    .snippet-cell { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: break-word; color: var(--text); }
+    .finding-title { display: block; color: var(--blue); font-weight: 720; overflow-wrap: anywhere; }
+    .finding-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+    .finding-badges .badge { padding: 2px 7px; font-size: 10.5px; }
+    .evidence-preview, .session-preview { overflow: hidden; color: var(--text); line-height: 1.55; overflow-wrap: anywhere; }
+    .evidence-preview { display: block; max-height: 4.65em; font-size: 13px; }
+    .session-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+    a.evidence-preview:hover, a.session-preview:hover { color: var(--blue); text-decoration: none; }
+    .row-context { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 9px; color: var(--muted); font-size: 11px; }
+    .flow-chip { display: inline-flex; align-items: center; min-height: 20px; padding: 2px 6px; border-radius: 6px; color: var(--text); background: color-mix(in srgb, var(--text) 5.5%, transparent); border: 1px solid var(--line); font-weight: 650; }
+    .endpoint { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+    .session-link { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .context-primary { color: var(--text); font-weight: 680; }
+    .activity-lines { display: grid; gap: 3px; color: var(--muted); font-size: 11.5px; }
+    .activity-lines strong { color: var(--text); font-weight: 700; }
+    .muted { color: var(--muted); }
+    .badge { display: inline-flex; align-items: center; white-space: nowrap; overflow-wrap: normal; word-break: keep-all; border-radius: 999px; padding: 3px 9px; font-size: 11.5px; font-weight: 700; letter-spacing: 0; background: var(--panel-2); color: var(--text); border: 1px solid var(--line-strong); }
+    .badge.critical, .badge.blocked, .badge.block { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); border-color: color-mix(in srgb, var(--red) 44%, transparent); }
+    .badge.high { background: color-mix(in srgb, var(--red-2) 16%, transparent); color: var(--red-2); border-color: color-mix(in srgb, var(--red-2) 42%, transparent); }
+    .badge.medium { background: color-mix(in srgb, var(--amber) 14%, transparent); color: var(--amber); border-color: color-mix(in srgb, var(--amber) 36%, transparent); }
+    .badge.low { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); border-color: color-mix(in srgb, var(--muted) 30%, transparent); }
+    .badge.warn, .badge.flagged { background: color-mix(in srgb, var(--amber) 14%, transparent); color: var(--amber); border-color: color-mix(in srgb, var(--amber) 36%, transparent); }
+    .badge.info, .badge.clean, .badge.log { background: color-mix(in srgb, var(--teal) 13%, transparent); color: var(--teal); border-color: color-mix(in srgb, var(--teal) 34%, transparent); }
+    .badge.redact { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); border-color: color-mix(in srgb, var(--blue) 42%, transparent); }
+    .confidence.high { background: color-mix(in srgb, var(--teal) 13%, transparent); color: var(--teal); border-color: color-mix(in srgb, var(--teal) 34%, transparent); }
+    .confidence.medium { background: color-mix(in srgb, var(--amber) 14%, transparent); color: var(--amber); border-color: color-mix(in srgb, var(--amber) 36%, transparent); }
+    .confidence.low { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); border-color: color-mix(in srgb, var(--muted) 30%, transparent); }
+    .badge.confirmed { background: color-mix(in srgb, var(--teal) 13%, transparent); color: var(--teal); border-color: color-mix(in srgb, var(--teal) 34%, transparent); }
+    .badge.false_positive { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); border-color: color-mix(in srgb, var(--red) 44%, transparent); }
+    .badge.unreviewed { color: var(--muted); background: color-mix(in srgb, var(--text) 4%, transparent); }
+    .finding-hit { background: color-mix(in srgb, var(--amber) 30%, transparent); color: var(--text); border: 1px solid color-mix(in srgb, var(--amber) 62%, transparent); border-radius: 4px; padding: 0 2px; }
+    tr.active-finding { background: color-mix(in srgb, var(--amber) 8%, transparent); box-shadow: inset 3px 0 0 var(--amber); }
+    .evidence-meta { display: flex; flex-wrap: wrap; gap: 8px; margin: -2px 0 10px; color: var(--muted); font-size: 12px; }
+    .detail { display: grid; grid-template-columns: 180px 1fr; gap: 10px 14px; padding: 4px 0; }
+    .detail dt { color: var(--muted); font-size: 12.5px; }
+    .detail dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+    pre { background: var(--ink); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 16px; overflow: auto; white-space: pre-wrap; font-size: 12.5px; line-height: 1.55; }
+    .notice { border: 1px solid color-mix(in srgb, var(--red) 40%, transparent); background: color-mix(in srgb, var(--red) 10%, transparent); color: var(--red); border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; }
+    .empty { color: var(--muted); padding: 24px 10px; text-align: center; border: 1px dashed var(--line-strong); border-radius: 8px; background: color-mix(in srgb, var(--text) 2%, transparent); }
+    @media (max-width: 1080px) {
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .quality-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .donut-layout { grid-template-columns: 150px minmax(0, 1fr); gap: 14px; }
+      .donut-wrap { width: 150px; height: 150px; }
+    }
+    @media (max-width: 860px) {
+      .shell { grid-template-columns: 1fr; }
+      .rail {
+        position: fixed; inset: 0 auto 0 0; width: 232px; z-index: 40;
+        transform: translateX(-100%); transition: transform .18s ease;
+      }
+      #nav-toggle:checked ~ .shell .rail { transform: translateX(0); box-shadow: 30px 0 60px -20px rgba(0, 0, 0, .5); }
+      #nav-toggle:checked ~ .shell .scrim { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 35; }
+      .nav-toggle-btn { display: inline-flex; }
+      .topbar { padding: 12px 16px; }
+      .stats, .two, .charts-primary { grid-template-columns: 1fr; }
+      .detail { grid-template-columns: 1fr; }
+      .dashboard-heading { align-items: flex-start; flex-direction: column; }
+      .quality-intro { flex-direction: column; }
+    }
+    @media (max-width: 520px) {
+      main { padding: 16px 14px 40px; }
+      .topbar { padding: 12px 14px; }
+      .stats { grid-template-columns: 1fr; }
+      .quality-grid { grid-template-columns: 1fr; }
+      .donut-layout { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) { .rail { transition: none; } }
+  </style>
+</head>
+<body>
+  <input type="checkbox" id="nav-toggle">
+  <div class="shell">
+    <label class="scrim" for="nav-toggle"></label>
+    <aside class="rail">
+      <a class="brand" href="https://magnifiedsecurity.com/" target="_blank" rel="noreferrer" aria-label="Magnified Security website">
+        <img class="brand-logo" src="https://magnifiedsecurity.com/logo/logo-hd.png" alt="Magnified Security">
+        <span class="brand-product">Luminate OSS</span>
+      </a>
+      <nav class="primary">
+        <div class="nav-section-label">Monitor</div>
+        <a class="{{if eq .Active "dashboard"}}active{{end}}" href="/">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"></rect><rect x="14" y="3" width="7" height="5" rx="1.5"></rect><rect x="14" y="12" width="7" height="9" rx="1.5"></rect><rect x="3" y="16" width="7" height="5" rx="1.5"></rect></svg>
+          Dashboard
+        </a>
+        <a class="{{if eq .Active "findings"}}active{{end}}" href="/findings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6c0 5 4 8.5 9 10 5-1.5 9-5 9-10V6l-9-4Z"></path><path d="M9 12l2 2 4-4"></path></svg>
+          Findings
+          {{if .Snap.Stats.TotalFindings}}<span class="nav-badge">{{.Snap.Stats.TotalFindings}}</span>{{end}}
+        </a>
+        <a class="{{if eq .Active "requests"}}active{{end}}" href="/requests">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 5v14M4 5l4 4M4 19h16M4 19v-9m16 9V5m0 14-4-4"></path></svg>
+          Sessions
+        </a>
+        <div class="nav-section-label">Configure</div>
+        <a class="{{if eq .Active "rules"}}active{{end}}" href="/rules">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.04 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.96 19a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.04H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.96a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.04-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.04 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1.04H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15Z"></path></svg>
+          Rules
+        </a>
+      </nav>
+      <div class="rail-foot">
+        <div class="rail-status">
+          <span class="live-dot"></span>
+          <span class="rail-status-copy"><strong>Monitoring active</strong><span>{{len .Snap.Providers}} provider{{if ne (len .Snap.Providers) 1}}s{{end}} connected</span></span>
+        </div>
+      </div>
+    </aside>
+    <div class="content-col">
+      <header class="topbar">
+        <label class="nav-toggle-btn" for="nav-toggle" aria-label="Toggle navigation">
+          <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+        </label>
+        <h2 style="margin:0; font-size:16px;">{{.Title}}</h2>
+        <div class="topbar-actions">
+          {{if .Username}}
+          <form method="post" action="/logout" style="display:flex; align-items:center; gap:8px; margin:0">
+            <span class="muted">{{.Username}}</span>
+            <input type="hidden" name="csrf" value="{{.CSRFToken}}">
+            <button type="submit">Sign out</button>
+          </form>
+          {{end}}
+          {{if eq .Active "rules"}}<a class="icon-btn" href="/rules/new" title="New Custom Rule" aria-label="New Custom Rule"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg></a>{{end}}
+          <button class="icon-btn theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color theme">
+            <svg class="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"></circle><path d="M12 2.5v2.5M12 19v2.5M4.2 4.2l1.8 1.8M18 18l1.8 1.8M2.5 12H5M19 12h2.5M4.2 19.8 6 18M18 6l1.8-1.8"></path></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"></path></svg>
+          </button>
+        </div>
+      </header>
+      <main>
+        {{if .Snap.Errors}}
+          <div class="notice">
+            <strong>Some store files could not be read.</strong>
+            {{range .Snap.Errors}}<div class="mono">{{.}}</div>{{end}}
+          </div>
+        {{end}}
+{{end}}
+
+{{define "foot"}}
+        <p class="muted">Updated {{.Snap.GeneratedAt}} UTC. Data is read from the gateway store. Rule changes apply without a restart.</p>
+      </main>
+    </div>
+  </div>
+  <script src="/assets/dashboard.js?v={{assetVersion}}" defer></script>
+</body>
+</html>
+{{end}}
+
+{{define "bars"}}
+  {{if .}}
+    {{range .}}
+      {{if .URL}}
+        <a class="bar bar-link" href="{{.URL}}" title="Filter findings by {{.Label}}">
+          <div class="bar-label" title="{{.Label}}">{{.Label}}</div>
+          <div class="bar-track"><div class="bar-fill {{.Class}}" style="width: {{.Percent}}%"></div></div>
+          <div class="bar-count">{{.Count}}</div>
+        </a>
+      {{else}}
+        <div class="bar">
+          <div class="bar-label" title="{{.Label}}">{{.Label}}</div>
+          <div class="bar-track"><div class="bar-fill {{.Class}}" style="width: {{.Percent}}%"></div></div>
+          <div class="bar-count">{{.Count}}</div>
+        </div>
+      {{end}}
+    {{end}}
+  {{else}}
+    <div class="empty">No data yet.</div>
+  {{end}}
+{{end}}
+
+{{define "related_findings_table"}}
+  {{if .RelatedFindings}}
+    <div class="table-wrap">
+      <table class="data-table related-findings-table">
+        <thead><tr><th>Time</th><th>Finding</th><th>Context</th><th>Evidence</th></tr></thead>
+        <tbody>
+          {{range .RelatedFindings}}
+            <tr class="{{if eq .ID $.ActiveFindingID}}active-finding{{end}}">
+              <td class="muted">{{.DisplayTime}}</td>
+              <td><a class="finding-title" href="/findings/{{.ID}}{{if $.ReturnTo}}?return_to={{urlquery $.ReturnTo}}{{end}}">{{.RuleName}}</a><div class="finding-badges"><span class="badge {{.EffectiveSeverityClass}}">{{.EffectiveSeverity}}</span><span class="badge {{.ActionClass}}">{{.Action}}</span><span class="badge confidence {{.ConfidenceClass}}">{{.Confidence}}</span></div></td>
+              <td><div class="context-primary">{{.Provider}}</div><div class="row-context"><span class="flow-chip">{{.Flow}}</span><span class="endpoint">{{.Endpoint}}</span>{{if .RequestLinked}}<a href="{{.RequestURL}}{{if $.ReturnTo}}&amp;return_to={{urlquery $.ReturnTo}}{{end}}">View inspection</a>{{end}}</div></td>
+              <td><a class="evidence-preview" href="/findings/{{.ID}}{{if $.ReturnTo}}?return_to={{urlquery $.ReturnTo}}{{end}}">{{.ShortSnippet}}</a></td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  {{else}}
+    {{with .Request}}
+      {{if gt .FindingCount 0}}
+        <div class="empty">{{.FindingCount}} detections matched this inspection, but its finding rows are unavailable.</div>
+      {{else}}
+        <div class="empty">No findings were recorded for this request.</div>
+      {{end}}
+    {{else}}
+      <div class="empty">No findings were recorded for this request.</div>
+    {{end}}
+  {{end}}
+{{end}}
+
+{{define "dashboard"}}
+{{template "head" .}}
+  <div class="dashboard-heading">
+    <div>
+      <div class="eyebrow">Overview</div>
+      <p class="dashboard-subtitle">A live view of inspected AI traffic, policy findings, and enforcement activity.</p>
+    </div>
+  </div>
+  <section class="grid stats">
+    <div class="panel stat stat--find">
+      <div class="stat-top"><div class="label">Total findings</div><div class="stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3.5 7v5c0 4.8 3.5 7.7 8.5 9 5-1.3 8.5-4.2 8.5-9V7L12 3Z"></path><path d="M12 8v5M12 16.5h.01"></path></svg></div></div>
+      <div class="value">{{.Snap.Stats.TotalFindings}}</div>
+      <div class="hint"><strong>{{.Snap.Stats.FindingRate}}%</strong> of inspections produced findings</div>
+    </div>
+    <div class="panel stat stat--req">
+      <div class="stat-top"><div class="label">Sessions</div><div class="stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4.5 3v-3A2 2 0 0 1 3 15.5v-7a2 2 0 0 1 2-2Z"></path><path d="M8 12h.01M12 12h.01M16 12h.01"></path></svg></div></div>
+      <div class="value">{{.Snap.Stats.TotalSessions}}</div>
+      <div class="hint"><strong>{{.Snap.Stats.TotalRequests}}</strong> request and response inspections</div>
+    </div>
+    <div class="panel stat stat--blk">
+      <div class="stat-top"><div class="label">Blocked</div><div class="stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8.5 8.5 7 7"></path></svg></div></div>
+      <div class="value">{{.Snap.Stats.BlockedRequests}}</div>
+      <div class="hint"><strong>{{.Snap.Stats.BlockRate}}%</strong> block rate · {{.Snap.Stats.BlockFindings}} block findings</div>
+    </div>
+    <div class="panel stat stat--bytes">
+      <div class="stat-top"><div class="label">Data inspected</div><div class="stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"></ellipse><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"></path></svg></div></div>
+      <div class="value">{{.Snap.Stats.TotalBytesText}}</div>
+      <div class="hint">Across all recorded inspections</div>
+    </div>
+  </section>
+
+  <section class="grid charts-primary" style="margin-top: 14px;">
+    <div class="panel chart-panel">
+      <div class="chart-heading"><div><h2>Severity distribution</h2><div class="chart-kicker">Effective severity after confidence scoring</div></div><div class="chart-total">{{.Snap.Stats.TotalFindings}} total</div></div>
+      {{if .Snap.Stats.TotalFindings}}
+        <div class="donut-layout">
+          <div class="donut-wrap">
+            <svg class="donut" viewBox="0 0 42 42" role="img" aria-label="Findings by severity">
+              <circle class="donut-track" cx="21" cy="21" r="15.9155"></circle>
+              {{range .Snap.SeverityBars}}{{if .Count}}<a href="{{.URL}}"><circle class="donut-segment {{.Class}} {{.ChartClass}}" cx="21" cy="21" r="15.9155" pathLength="100" stroke-dasharray="{{.Share}} {{.DashRemainder}}" stroke-dashoffset="-{{.Offset}}" transform="rotate(-90 21 21)"><title>{{.Label}}: {{.Count}} findings</title></circle></a>{{end}}{{end}}
+            </svg>
+            <div class="donut-center"><div class="donut-value">{{.Snap.Stats.TotalFindings}}</div><div class="donut-label">Findings</div></div>
+          </div>
+          <div class="chart-legend">
+            {{range .Snap.SeverityBars}}<a class="legend-row {{.Class}} {{.ChartClass}}" href="{{.URL}}"><span class="legend-dot"></span><span class="legend-name">{{.Label}}</span><span class="legend-count">{{.Count}}</span><span class="legend-share">{{.ShareText}}</span></a>{{end}}
+          </div>
+        </div>
+      {{else}}<div class="chart-empty">No severity findings yet.</div>{{end}}
+    </div>
+    <div class="panel chart-panel">
+      <div class="chart-heading"><div><h2>Response actions</h2><div class="chart-kicker">How matched policies handled traffic</div></div><div class="chart-total">{{.Snap.Stats.TotalFindings}} total</div></div>
+      {{if .Snap.ActionBars}}
+        <div class="donut-layout">
+          <div class="donut-wrap">
+            <svg class="donut" viewBox="0 0 42 42" role="img" aria-label="Findings by response action">
+              <circle class="donut-track" cx="21" cy="21" r="15.9155"></circle>
+              {{range .Snap.ActionBars}}{{if .Count}}<a href="{{.URL}}"><circle class="donut-segment {{.Class}} {{.ChartClass}}" cx="21" cy="21" r="15.9155" pathLength="100" stroke-dasharray="{{.Share}} {{.DashRemainder}}" stroke-dashoffset="-{{.Offset}}" transform="rotate(-90 21 21)"><title>{{.Label}}: {{.Count}} findings</title></circle></a>{{end}}{{end}}
+            </svg>
+            <div class="donut-center"><div class="donut-value">{{.Snap.Stats.TotalFindings}}</div><div class="donut-label">Actions</div></div>
+          </div>
+          <div class="chart-legend">
+            {{range .Snap.ActionBars}}<a class="legend-row {{.Class}} {{.ChartClass}}" href="{{.URL}}"><span class="legend-dot"></span><span class="legend-name">{{.Label}}</span><span class="legend-count">{{.Count}}</span><span class="legend-share">{{.ShareText}}</span></a>{{end}}
+          </div>
+        </div>
+      {{else}}<div class="chart-empty">No response actions yet.</div>{{end}}
+    </div>
+  </section>
+
+  <section class="panel quality-panel">
+    <div class="quality-intro">
+      <div><div class="eyebrow">Signal quality</div><h2>False-positive analysis</h2></div>
+      <div class="quality-note">Verified false-positive rate uses analyst reviews. False-positive feedback learns the exact fingerprint and suppresses future occurrences of it for every rule action, including block and redact.</div>
+    </div>
+    <div class="quality-grid">
+      <div class="quality-metric">
+        <div class="quality-label">Verified FP rate</div>
+        {{if .Snap.Stats.ReviewedFindings}}<div class="quality-value danger">{{.Snap.Stats.FalsePositiveRate}}%</div>{{else}}<div class="quality-value">—</div>{{end}}
+        <div class="quality-hint">{{.Snap.Stats.FalsePositives}} false positive · {{.Snap.Stats.LearnedSignals}} learned signals</div>
+      </div>
+      <div class="quality-metric">
+        <div class="quality-label">Review coverage</div>
+        <div class="quality-value">{{.Snap.Stats.ReviewCoverage}}%</div>
+        <div class="quality-hint">{{.Snap.Stats.ReviewedFindings}} of {{.Snap.Stats.TotalFindings}} findings labeled</div>
+      </div>
+      <div class="quality-metric">
+        <div class="quality-label">Repeat rate</div>
+        <div class="quality-value warning">{{.Snap.Stats.RepeatRate}}%</div>
+        <div class="quality-hint">{{.Snap.Stats.RepeatedFindings}} repeats · {{.Snap.Stats.UniqueSignals}} unique signals</div>
+      </div>
+      <div class="quality-metric">
+        <div class="quality-label">Review candidates</div>
+        <div class="quality-value warning">{{.Snap.Stats.CandidateRate}}%</div>
+        <div class="quality-hint">{{.Snap.Stats.ReviewCandidates}} medium or low confidence</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid two breakdown-grid">
+    <div class="panel bar-panel"><div class="chart-heading"><div><h2>Confidence mix</h2><div class="chart-kicker">Lower-confidence findings to prioritize for review</div></div></div>{{template "bars" .Snap.ConfidenceBars}}</div>
+    <div class="panel bar-panel"><div class="chart-heading"><div><h2>Finding categories</h2><div class="chart-kicker">Detection families contributing to volume</div></div></div>{{template "bars" .Snap.CategoryBars}}</div>
+  </section>
+
+  <section class="panel" style="margin-top: 14px;">
+    <div class="chart-heading"><div><h2>Recurring signal hotspots</h2><div class="chart-kicker">Rules ranked by repeated fingerprints—the best starting point for noise tuning</div></div></div>
+    {{if .Snap.NoisyRules}}
+      <div class="table-wrap">
+        <table class="noise-table">
+          <thead><tr><th>Rule</th><th>Findings</th><th>Unique</th><th>Repeats</th><th>Repeat rate</th><th>Review candidates</th></tr></thead>
+          <tbody>{{range .Snap.NoisyRules}}<tr><td><a href="{{.URL}}">{{.RuleName}}</a></td><td>{{.Total}}</td><td>{{.UniqueSignals}}</td><td>{{.Repeated}}</td><td>{{.RepeatRate}}%</td><td>{{.ReviewCandidates}} ({{.CandidateRate}}%)</td></tr>{{end}}</tbody>
+        </table>
+      </div>
+    {{else}}<div class="empty">No signal quality data yet.</div>{{end}}
+  </section>
+
+  <section class="grid two breakdown-grid">
+    <div class="panel bar-panel"><div class="chart-heading"><div><h2>Findings by provider</h2><div class="chart-kicker">Sources generating the most detections</div></div></div>{{template "bars" .Snap.ProviderBars}}</div>
+    <div class="panel bar-panel"><div class="chart-heading"><div><h2>Most active rules</h2><div class="chart-kicker">Top policy matches across providers</div></div></div>{{template "bars" .Snap.TopRules}}</div>
+  </section>
+
+  <section class="panel" style="margin-top: 14px;">
+    <div class="chart-heading"><div><h2>14-day finding activity</h2><div class="chart-kicker">Daily detections across monitored providers</div></div></div>
+    <div class="timeline-scroll">
+      <div class="timeline-grid">
+        {{range .Snap.Timeline}}
+          <div class="timeline-col" title="{{.Label}}: {{.Count}}">
+            <div class="timeline-count">{{.Count}}</div>
+            <div class="timeline-track">
+              <div class="timeline-fill {{if not .Count}}empty{{end}}" style="height: {{.Percent}}%"></div>
+            </div>
+            <div class="timeline-label">{{.Label}}</div>
+          </div>
+        {{end}}
+      </div>
+    </div>
+  </section>
+
+  <section class="grid two" style="margin-top: 14px;">
+    <div class="panel">
+      <h2>Recent Findings</h2>
+      {{if .Snap.RecentFindings}}
+        <table>
+          <thead><tr><th>Time</th><th>Severity</th><th>Rule</th><th>Context</th></tr></thead>
+          <tbody>
+            {{range .Snap.RecentFindings}}
+              <tr>
+                <td class="muted">{{.DisplayTime}}</td>
+                <td><span class="badge {{.EffectiveSeverityClass}}">{{.EffectiveSeverity}}</span></td>
+                <td><a href="/findings/{{.ID}}">{{.RuleName}}</a><div class="muted">{{.Provider}}</div></td>
+                <td><span class="flow-chip">{{.Flow}}</span><div class="muted endpoint">{{.Endpoint}}</div></td>
+              </tr>
+            {{end}}
+          </tbody>
+        </table>
+      {{else}}<div class="empty">No findings yet.</div>{{end}}
+    </div>
+    <div class="panel">
+      <h2>Recent Sessions</h2>
+      {{if .Snap.RecentSessions}}
+        <table>
+          <thead><tr><th>Time</th><th>Status</th><th>Findings</th><th>Session</th></tr></thead>
+          <tbody>
+            {{range .Snap.RecentSessions}}
+              <tr>
+                <td class="muted">{{.DisplayTime}}</td>
+                <td><span class="badge {{.StatusClass}}">{{if .Blocked}}blocked{{else if .FindingCount}}flagged{{else}}clean{{end}}</span></td>
+                <td><a href="{{.URL}}">{{.FindingCount}}</a><div class="muted">{{.Provider}}</div></td>
+                <td class="mono">{{.ID}}</td>
+              </tr>
+            {{end}}
+          </tbody>
+        </table>
+      {{else}}<div class="empty">No sessions yet.</div>{{end}}
+    </div>
+  </section>
+{{template "foot" .}}
+{{end}}
+
+{{define "rules"}}
+{{template "head" .}}
+  <div class="panel filter-panel">
+    <div class="filter-panel-head">
+      <h2>Filters</h2>
+      <div class="filter-panel-actions">
+        {{if or .Filters.Provider .Filters.Severity .Filters.Action .Filters.Rule .Filters.Query}}<a class="filter-clear" href="/rules">Clear filters</a>{{end}}
+      </div>
+    </div>
+    <form class="filters" method="get">
+      <div class="filters-grid">
+      <label>Provider
+        <select name="provider">
+          <option value="">All providers</option>
+          {{range .Providers}}<option value="{{.}}" {{if eq $.Filters.Provider .}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </label>
+      <label>Severity
+        <select name="severity">
+          <option value="">All severities</option>
+          <option value="critical" {{if eq .Filters.Severity "critical"}}selected{{end}}>Critical</option>
+          <option value="high" {{if eq .Filters.Severity "high"}}selected{{end}}>High</option>
+          <option value="medium" {{if eq .Filters.Severity "medium"}}selected{{end}}>Medium</option>
+          <option value="low" {{if eq .Filters.Severity "low"}}selected{{end}}>Low</option>
+          <option value="warn" {{if eq .Filters.Severity "warn"}}selected{{end}}>Warn</option>
+          <option value="info" {{if eq .Filters.Severity "info"}}selected{{end}}>Info</option>
+        </select>
+      </label>
+      <label>Action
+        <select name="action">
+          <option value="">All actions</option>
+          <option value="log" {{if eq .Filters.Action "log"}}selected{{end}}>Log</option>
+          <option value="redact" {{if eq .Filters.Action "redact"}}selected{{end}}>Redact</option>
+          <option value="block" {{if eq .Filters.Action "block"}}selected{{end}}>Block</option>
+        </select>
+      </label>
+      <label>State
+        <select name="rule">
+          <option value="">All rule states</option>
+          <option value="enabled" {{if eq .Filters.Rule "enabled"}}selected{{end}}>Enabled</option>
+          <option value="disabled" {{if eq .Filters.Rule "disabled"}}selected{{end}}>Disabled</option>
+          <option value="builtin" {{if eq .Filters.Rule "builtin"}}selected{{end}}>Built-in</option>
+          <option value="custom" {{if eq .Filters.Rule "custom"}}selected{{end}}>Custom</option>
+        </select>
+      </label>
+      <label>Search
+        <div class="filters-search">
+          <input name="q" value="{{.Filters.Query}}" placeholder="Search rules">
+          <button type="submit" class="small-button">Apply</button>
+        </div>
+      </label>
+      </div>
+    </form>
+  </div>
+  <div class="panel">
+    {{if .RuleRows}}
+      <div class="bulk-actions">
+        <label class="check-label"><input type="checkbox" id="select-rules"> Select all</label>
+        <form id="bulk-rules" class="bulk-form" method="post" action="/rules/bulk">
+          <input type="hidden" name="csrf" value="{{.CSRFToken}}">
+          <input type="hidden" name="return_to" value="{{.ReturnTo}}">
+          <select name="bulk_action" aria-label="Bulk action">
+            <option value="enable">Enable selected</option>
+            <option value="disable">Disable selected</option>
+            <option value="action_log">Set action: log</option>
+            <option value="action_block">Set action: block</option>
+            <option value="action_redact">Set action: redact</option>
+            <option value="delete">Delete selected custom</option>
+          </select>
+          <button type="submit" class="small-button">Apply</button>
+        </form>
+      </div>
+      <div class="table-wrap">
+      <table class="data-table rules-table">
+        <thead><tr><th>Select</th><th>Provider</th><th>Enabled</th><th>Severity</th><th>Action</th><th>Rule</th><th>Kind</th><th>Description</th><th>Configure</th></tr></thead>
+        <tbody>
+          {{range .RuleRows}}
+            <tr>
+              <td class="select-cell"><input class="rule-check {{if not .Builtin}}custom-rule-check{{end}}" form="bulk-rules" type="checkbox" name="selected_rule" value="{{.Provider}}|{{.ID}}" aria-label="Select {{.Name}}"></td>
+              <td>{{if .ApplyAll}}all <span class="muted">({{.ProviderCount}})</span>{{else}}{{.Provider}}{{end}}</td>
+              <td>{{if .EnabledMixed}}<span class="badge">mixed</span>{{else if .Enabled}}<span class="badge clean">enabled</span>{{else}}<span class="badge low">disabled</span>{{end}}</td>
+              <td><span class="badge {{.SeverityClass}}">{{.Severity}}</span></td>
+              <td><span class="badge {{.ActionClass}}">{{.Action}}</span></td>
+              <td><a href="/rules/{{.Provider}}/{{.ID}}?return_to={{urlquery $.ReturnTo}}">{{.Name}}</a><div class="mono snippet-cell">{{.ShortPattern}}</div></td>
+              <td><span class="badge">{{.Kind}}</span></td>
+              <td>{{.ShortDescription}}</td>
+              <td>
+                <div class="rule-actions">
+                  <form class="rule-action-form" method="post" action="/rules/{{.Provider}}/{{.ID}}/update">
+                    <input type="hidden" name="csrf" value="{{$.CSRFToken}}">
+                    <input type="hidden" name="return_to" value="{{$.ReturnTo}}">
+                    <input type="hidden" name="enabled" value="{{if .EnabledMixed}}mixed{{else if .Enabled}}true{{else}}false{{end}}">
+                    <input type="hidden" name="severity" value="{{if .SeverityMixed}}mixed{{else}}{{.Severity}}{{end}}">
+                    <select name="action" aria-label="Rule action">
+                      <option value="log" {{if eq .Action "log"}}selected{{end}}>log</option>
+                      <option value="redact" {{if eq .Action "redact"}}selected{{end}}>redact</option>
+                      <option value="block" {{if eq .Action "block"}}selected{{end}}>block</option>
+                    </select>
+                    <button type="submit" class="small-button">Save</button>
+                  </form>
+                  <form class="rule-toggle-form" method="post" action="/rules/{{.Provider}}/{{.ID}}/update">
+                    <input type="hidden" name="csrf" value="{{$.CSRFToken}}">
+                    <input type="hidden" name="return_to" value="{{$.ReturnTo}}">
+                    <input type="hidden" name="enabled" value="{{if .Enabled}}false{{else}}true{{end}}">
+                    <input type="hidden" name="severity" value="{{if .SeverityMixed}}mixed{{else}}{{.Severity}}{{end}}">
+                    <input type="hidden" name="action" value="{{if .ActionMixed}}mixed{{else}}{{.Action}}{{end}}">
+                    <button type="submit" class="small-button secondary-button">{{if .Enabled}}Disable{{else}}Enable{{end}}</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+      </div>
+    {{else}}<div class="empty">No matching rules.</div>{{end}}
+  </div>
+{{template "foot" .}}
+{{end}}
+
+{{define "rule_detail"}}
+{{template "head" .}}
+  {{if .ReturnTo}}<div class="toolbar" style="margin-bottom: 16px;"><a class="action-link" href="{{.ReturnTo}}">Back to filtered rules</a></div>{{end}}
+  {{if .FormError}}<div class="notice">{{.FormError}}</div>{{end}}
+  {{with .RuleRow}}
+    <div class="panel">
+      <dl class="detail">
+        <dt>Provider</dt><dd>{{.Provider}}</dd>
+        <dt>ID</dt><dd class="mono">{{.ID}}</dd>
+        <dt>Name</dt><dd>{{.Name}}</dd>
+        <dt>State</dt><dd>{{if .EnabledMixed}}<span class="badge">mixed</span>{{else if .Enabled}}<span class="badge clean">enabled</span>{{else}}<span class="badge low">disabled</span>{{end}}</dd>
+        <dt>Severity</dt><dd><span class="badge {{.SeverityClass}}">{{.Severity}}</span></dd>
+        <dt>Action</dt><dd><span class="badge {{.ActionClass}}">{{.Action}}</span></dd>
+        <dt>Kind</dt><dd>{{.Kind}}</dd>
+        <dt>Created</dt><dd>{{.DisplayTime}}</dd>
+      </dl>
+      <h3>Configure</h3>
+      <form method="post" action="/rules/{{.Provider}}/{{.ID}}/update" class="form-grid">
+        <input type="hidden" name="csrf" value="{{$.CSRFToken}}">
+        {{if $.ReturnTo}}<input type="hidden" name="return_to" value="{{$.ReturnTo}}">{{end}}
+        <label>Enabled
+          <select name="enabled">
+            {{if .EnabledMixed}}<option value="mixed" selected>mixed</option>{{end}}
+            <option value="true" {{if and (not .EnabledMixed) .Enabled}}selected{{end}}>enabled</option>
+            <option value="false" {{if and (not .EnabledMixed) (not .Enabled)}}selected{{end}}>disabled</option>
+          </select>
+        </label>
+        <label>Action
+          <select name="action">
+            {{if .ActionMixed}}<option value="mixed" selected>mixed</option>{{end}}
+            <option value="log" {{if eq .Action "log"}}selected{{end}}>log</option>
+            <option value="redact" {{if eq .Action "redact"}}selected{{end}}>redact</option>
+            <option value="block" {{if eq .Action "block"}}selected{{end}}>block</option>
+          </select>
+        </label>
+        <label>Severity
+          <select name="severity">
+            {{if .SeverityMixed}}<option value="mixed" selected>mixed</option>{{end}}
+            <option value="critical" {{if eq .Severity "critical"}}selected{{end}}>critical</option>
+            <option value="high" {{if eq .Severity "high"}}selected{{end}}>high</option>
+            <option value="medium" {{if eq .Severity "medium"}}selected{{end}}>medium</option>
+            <option value="low" {{if eq .Severity "low"}}selected{{end}}>low</option>
+            <option value="warn" {{if eq .Severity "warn"}}selected{{end}}>warn</option>
+            <option value="info" {{if eq .Severity "info"}}selected{{end}}>info</option>
+          </select>
+        </label>
+        {{if not .Builtin}}
+          <label>Name
+            <input name="name" value="{{.Name}}">
+          </label>
+        {{end}}
+        <label class="full">Pattern
+          <textarea name="pattern">{{.Pattern}}</textarea>
+        </label>
+        <label class="full">Description
+          <textarea name="description">{{.Description}}</textarea>
+        </label>
+        <div class="full"><button type="submit" class="small-button">Save Rule</button></div>
+      </form>
+      <h3>Test Pattern</h3>
+      <form method="post" action="/rules/{{.Provider}}/{{.ID}}/test" class="form-grid">
+        <input type="hidden" name="csrf" value="{{$.CSRFToken}}">
+        {{if $.ReturnTo}}<input type="hidden" name="return_to" value="{{$.ReturnTo}}">{{end}}
+        <label class="full">Sample Text
+          <textarea name="test_input">{{with $.TestResult}}{{.Input}}{{end}}</textarea>
+        </label>
+        <div class="full"><button type="submit" class="small-button">Test Rule</button></div>
+      </form>
+      {{with $.TestResult}}
+        <h3>Test Result</h3>
+        {{if .Error}}<div class="notice">{{.Error}}</div>{{else}}
+          <div class="empty">{{.Count}} matches</div>
+          {{if .ResultHTML}}<pre>{{.ResultHTML}}</pre>{{end}}
+        {{end}}
+      {{end}}
+      {{if not .Builtin}}
+        <h3>Delete Custom Rule</h3>
+        <form method="post" action="/rules/{{.Provider}}/{{.ID}}/delete">
+          <input type="hidden" name="csrf" value="{{$.CSRFToken}}">
+          {{if $.ReturnTo}}<input type="hidden" name="return_to" value="{{$.ReturnTo}}">{{end}}
+          <button type="submit" class="danger-button small-button">Delete Rule</button>
+        </form>
+      {{end}}
+      <h3>Recent Findings</h3>
+      {{if $.RelatedFindings}}
+        {{template "related_findings_table" $}}
+      {{else}}
+        <div class="empty">No findings for this rule yet.</div>
+      {{end}}
+    </div>
+  {{end}}
+{{template "foot" .}}
+{{end}}
+
+{{define "rule_new"}}
+{{template "head" .}}
+  {{if .FormError}}<div class="notice">{{.FormError}}</div>{{end}}
+  <div class="panel">
+    <form method="post" action="/rules/new" class="form-grid">
+      <input type="hidden" name="csrf" value="{{.CSRFToken}}">
+      <label>Provider
+        <select name="provider">
+          {{if gt (len .Providers) 1}}<option value="all" {{if eq .RuleDraft.Provider "all"}}selected{{end}}>All providers</option>{{end}}
+          {{range .Providers}}<option value="{{.}}" {{if eq $.RuleDraft.Provider .}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </label>
+      <label>Enabled
+        <select name="enabled">
+          <option value="true" {{if eq .RuleDraft.Enabled "true"}}selected{{end}}>enabled</option>
+          <option value="false" {{if eq .RuleDraft.Enabled "false"}}selected{{end}}>disabled</option>
+        </select>
+      </label>
+      <label>Name
+        <input name="name" value="{{.RuleDraft.Name}}" placeholder="custom_rule_name">
+      </label>
+      <label>Action
+        <select name="action">
+          <option value="log" {{if eq .RuleDraft.Action "log"}}selected{{end}}>log</option>
+          <option value="redact" {{if eq .RuleDraft.Action "redact"}}selected{{end}}>redact</option>
+          <option value="block" {{if eq .RuleDraft.Action "block"}}selected{{end}}>block</option>
+        </select>
+      </label>
+      <label>Severity
+        <select name="severity">
+          <option value="warn" {{if eq .RuleDraft.Severity "warn"}}selected{{end}}>warn</option>
+          <option value="critical" {{if eq .RuleDraft.Severity "critical"}}selected{{end}}>critical</option>
+          <option value="high" {{if eq .RuleDraft.Severity "high"}}selected{{end}}>high</option>
+          <option value="medium" {{if eq .RuleDraft.Severity "medium"}}selected{{end}}>medium</option>
+          <option value="low" {{if eq .RuleDraft.Severity "low"}}selected{{end}}>low</option>
+          <option value="info" {{if eq .RuleDraft.Severity "info"}}selected{{end}}>info</option>
+        </select>
+      </label>
+      <label class="full">Pattern
+        <textarea name="pattern" placeholder="(?i)secret\s*=\s*\S+">{{.RuleDraft.Pattern}}</textarea>
+      </label>
+      <label class="full">Description
+        <textarea name="description" placeholder="What this rule detects">{{.RuleDraft.Description}}</textarea>
+      </label>
+      <label class="full">Sample Text
+        <textarea name="test_input" placeholder="Paste sample text to test before creating the rule">{{.RuleDraft.TestInput}}</textarea>
+      </label>
+      <div class="full toolbar">
+        <button type="submit" name="intent" value="create" class="small-button">Create Rule</button>
+        <button type="submit" name="intent" value="test" class="secondary-button small-button">Test Pattern</button>
+      </div>
+    </form>
+    {{with .TestResult}}
+      <h3>Test Result</h3>
+      {{if .Error}}<div class="notice">{{.Error}}</div>{{else}}
+        <div class="empty">{{.Count}} matches</div>
+        {{if .ResultHTML}}<pre>{{.ResultHTML}}</pre>{{end}}
+      {{end}}
+    {{end}}
+  </div>
+{{template "foot" .}}
+{{end}}
+
+{{define "findings"}}
+{{template "head" .}}
+  <div class="panel filter-panel">
+    <div class="filter-panel-head">
+      <h2>Filters</h2>
+      <div class="filter-panel-actions">
+        {{if or .Filters.Severity .Filters.Action .Filters.Confidence .Filters.Review .Filters.Provider .Filters.Rule .Filters.Category .Filters.Query}}<a class="filter-clear" href="/findings">Clear filters</a>{{end}}
+      </div>
+    </div>
+    <form class="filters" method="get">
+      <div class="filters-grid">
+      <label>Severity
+        <select name="severity">
+          <option value="">All severities</option>
+          <option value="critical" {{if eq .Filters.Severity "critical"}}selected{{end}}>Critical</option>
+          <option value="high" {{if eq .Filters.Severity "high"}}selected{{end}}>High</option>
+          <option value="medium" {{if eq .Filters.Severity "medium"}}selected{{end}}>Medium</option>
+          <option value="low" {{if eq .Filters.Severity "low"}}selected{{end}}>Low</option>
+          <option value="warn" {{if eq .Filters.Severity "warn"}}selected{{end}}>Warn</option>
+          <option value="info" {{if eq .Filters.Severity "info"}}selected{{end}}>Info</option>
+        </select>
+      </label>
+      <label>Action
+        <select name="action">
+          <option value="">All actions</option>
+          <option value="log" {{if eq .Filters.Action "log"}}selected{{end}}>Log</option>
+          <option value="redact" {{if eq .Filters.Action "redact"}}selected{{end}}>Redact</option>
+          <option value="block" {{if eq .Filters.Action "block"}}selected{{end}}>Block</option>
+        </select>
+      </label>
+      <label>Confidence
+        <select name="confidence">
+          <option value="">All confidence levels</option>
+          <option value="high" {{if eq .Filters.Confidence "high"}}selected{{end}}>High confidence</option>
+          <option value="medium" {{if eq .Filters.Confidence "medium"}}selected{{end}}>Medium confidence</option>
+          <option value="low" {{if eq .Filters.Confidence "low"}}selected{{end}}>Low confidence</option>
+        </select>
+      </label>
+      <label>Review
+        <select name="review">
+          <option value="">All review states</option>
+          <option value="unreviewed" {{if eq .Filters.Review "unreviewed"}}selected{{end}}>Unreviewed</option>
+          <option value="confirmed" {{if eq .Filters.Review "confirmed"}}selected{{end}}>Confirmed</option>
+          <option value="false_positive" {{if eq .Filters.Review "false_positive"}}selected{{end}}>False positive</option>
+        </select>
+      </label>
+      <label>Provider
+        <select name="provider">
+          <option value="">All providers</option>
+          {{range .Providers}}<option value="{{.}}" {{if eq $.Filters.Provider .}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </label>
+      <label>Rule
+        <select name="rule">
+          <option value="">All rules</option>
+          {{range .Rules}}<option value="{{.}}" {{if eq $.Filters.Rule .}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </label>
+      <label>Category
+        <select name="category">
+          <option value="">All categories</option>
+          {{range .Snap.CategoryBars}}<option value="{{.Label}}" {{if eq $.Filters.Category .Label}}selected{{end}}>{{.Label}}</option>{{end}}
+        </select>
+      </label>
+      <label>Search
+        <div class="filters-search">
+          <input name="q" value="{{.Filters.Query}}" placeholder="Search findings">
+          <button type="submit" class="small-button">Apply</button>
+        </div>
+      </label>
+      </div>
+    </form>
+  </div>
+  <div class="panel">
+    {{if .Findings}}
+      <div class="bulk-actions">
+        <label class="check-label"><input type="checkbox" id="select-findings"> Select all</label>
+        <form id="bulk-findings" class="bulk-form" method="post" action="/findings/bulk">
+          <input type="hidden" name="csrf" value="{{.CSRFToken}}">
+          <input type="hidden" name="return_to" value="{{.ReturnTo}}">
+          <select name="bulk_action" aria-label="Bulk review action">
+            <option value="confirmed">Confirm selected</option>
+            <option value="false_positive">Mark false positive</option>
+            <option value="unreviewed">Clear review</option>
+          </select>
+          <button type="submit" class="small-button">Apply</button>
+        </form>
+      </div>
+      <div class="table-wrap">
+      <table class="data-table findings-table">
+        <thead><tr><th>Select</th><th>Time</th><th>Provider</th><th>Finding</th><th>Status</th><th>Review</th><th>Evidence</th></tr></thead>
+        <tbody>
+          {{range .Findings}}
+            <tr>
+              <td class="select-cell"><input class="finding-check" form="bulk-findings" type="checkbox" name="selected_finding" value="{{.Provider}}|{{.ID}}" aria-label="Select {{.RuleName}}"></td>
+              <td class="muted">{{.DisplayTime}}</td>
+              <td><span class="context-primary">{{.Provider}}</span></td>
+              <td><a class="finding-title" href="/findings/{{.ID}}?return_to={{urlquery $.ReturnTo}}">{{.RuleName}}</a><div class="finding-badges"><span class="badge {{.EffectiveSeverityClass}}">{{.EffectiveSeverity}}</span><span class="badge {{.ActionClass}}">{{.Action}}</span><span class="badge confidence {{.ConfidenceClass}}">{{.Confidence}}</span></div></td>
+              <td><span class="badge {{.ReviewStatus}}">{{if eq .ReviewStatus "false_positive"}}false positive{{else}}{{.ReviewStatus}}{{end}}</span></td>
+              <td>
+                <form class="quick-review" method="post" action="/findings/{{.ID}}">
+                  <input type="hidden" name="csrf" value="{{$.CSRFToken}}">
+                  <input type="hidden" name="provider" value="{{.Provider}}">
+                  <input type="hidden" name="return_to" value="{{$.ReturnTo}}">
+                  <button class="review-confirm{{if eq .ReviewStatus "confirmed"}} active{{end}}" type="submit" name="review_status" value="confirmed" title="Confirm as a true finding" aria-label="Confirm finding">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17l9-10"></path></svg>
+                  </button>
+                  <button class="review-false{{if eq .ReviewStatus "false_positive"}} active{{end}}" type="submit" name="review_status" value="false_positive" title="Mark false positive and teach this exact signal" aria-label="Mark false positive">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+                  </button>
+                </form>
+              </td>
+              <td><a class="evidence-preview" href="/findings/{{.ID}}?return_to={{urlquery $.ReturnTo}}">{{.ShortSnippet}}</a><div class="row-context"><span class="flow-chip">{{.Flow}}</span><span class="endpoint">{{.Endpoint}}</span>{{if .RequestLinked}}<a href="{{.RequestURL}}&amp;return_to={{urlquery $.ReturnTo}}">View inspection</a>{{end}}</div></td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+      </div>
+    {{else}}<div class="empty">No matching findings.</div>{{end}}
+  </div>
+{{template "foot" .}}
+{{end}}
+
+{{define "finding_detail"}}
+{{template "head" .}}
+  {{if .ReturnTo}}<div class="toolbar" style="margin-bottom: 16px;"><a class="action-link" href="{{.ReturnTo}}">Back to filtered view</a></div>{{end}}
+  {{with .Finding}}
+    <div class="panel">
+      <dl class="detail">
+        <dt>ID</dt><dd class="mono">{{.ID}}</dd>
+        <dt>Provider</dt><dd>{{.Provider}}</dd>
+        <dt>Created</dt><dd>{{.DisplayTime}}</dd>
+        <dt>Severity</dt><dd><span class="badge {{.EffectiveSeverityClass}}">{{.EffectiveSeverity}}</span><span class="muted"> rule: {{.Severity}}</span></dd>
+        <dt>Action</dt><dd><span class="badge {{.ActionClass}}">{{.Action}}</span></dd>
+        <dt>Confidence</dt><dd><span class="badge confidence {{.ConfidenceClass}}">{{.Confidence}}</span></dd>
+        <dt>Review</dt><dd><span class="badge {{.ReviewStatus}}">{{if eq .ReviewStatus "false_positive"}}false positive{{else}}{{.ReviewStatus}}{{end}}</span>{{if .ReviewedAt}}<span class="muted"> {{.ReviewedAt}} by {{.ReviewedBy}}</span>{{end}}</dd>
+        <dt>Category</dt><dd>{{.Category}}</dd>
+        <dt>Reason</dt><dd>{{.Reason}}</dd>
+        <dt>Fingerprint</dt><dd class="mono">{{.Fingerprint}}</dd>
+        <dt>Rule</dt><dd>{{.RuleName}}</dd>
+        <dt>Rule ID</dt><dd class="mono">{{.RuleID}}</dd>
+        <dt>Traffic</dt><dd><span class="flow-chip">{{.Flow}}</span> <span class="endpoint">{{.Endpoint}}</span></dd>
+        <dt>Request</dt><dd>{{if .RequestLinked}}<a href="{{.RequestURL}}{{if $.ReturnTo}}&amp;return_to={{urlquery $.ReturnTo}}{{end}}">View source request</a>{{else}}<span class="muted">No request link available.</span>{{end}}</dd>
+      </dl>
+      <div class="review-card">
+        <h3>Analyst disposition</h3>
+        <p class="muted">False-positive feedback suppresses future occurrences of this exact fingerprint, regardless of the rule's action — including block and redact.</p>
+        <form class="review-form" method="post" action="/findings/{{.ID}}">
+          <input type="hidden" name="csrf" value="{{$.CSRFToken}}">
+          <input type="hidden" name="provider" value="{{.Provider}}">
+          {{if $.ReturnTo}}<input type="hidden" name="return_to" value="{{$.ReturnTo}}">{{end}}
+          <button class="small-button review-confirm" type="submit" name="review_status" value="confirmed">Confirm finding</button>
+          <button class="small-button review-false" type="submit" name="review_status" value="false_positive">Mark false positive &amp; teach</button>
+          <button class="small-button review-reset" type="submit" name="review_status" value="unreviewed">Clear review</button>
+        </form>
+      </div>
+      {{if .RequestLinked}}<div class="toolbar"><a class="action-link" href="{{.RequestURL}}{{if $.ReturnTo}}&amp;return_to={{urlquery $.ReturnTo}}{{end}}">View Source Request</a></div>{{end}}
+      {{if $.RelatedFindings}}
+        <h3>Other Findings On This Request</h3>
+        {{template "related_findings_table" $}}
+      {{end}}
+      <h3>Snippet</h3>
+      <pre>{{.Snippet}}</pre>
+    </div>
+  {{end}}
+{{template "foot" .}}
+{{end}}
+
+{{define "requests"}}
+{{template "head" .}}
+  <div class="panel filter-panel">
+    <div class="filter-panel-head">
+      <h2>Filters</h2>
+      <div class="filter-panel-actions">
+        {{if or .Filters.Provider .Filters.Blocked .Filters.Query}}<a class="filter-clear" href="/requests">Clear filters</a>{{end}}
+      </div>
+    </div>
+    <form class="filters" method="get">
+      <div class="filters-grid">
+      <label>Provider
+        <select name="provider">
+          <option value="">All providers</option>
+          {{range .Providers}}<option value="{{.}}" {{if eq $.Filters.Provider .}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </label>
+      <label>Status
+        <select name="blocked">
+          <option value="">All statuses</option>
+          <option value="true" {{if eq .Filters.Blocked "true"}}selected{{end}}>Blocked</option>
+          <option value="false" {{if eq .Filters.Blocked "false"}}selected{{end}}>Not blocked</option>
+        </select>
+      </label>
+      <label>Search
+        <div class="filters-search">
+          <input name="q" value="{{.Filters.Query}}" placeholder="Search sessions">
+          <button type="submit" class="small-button">Apply</button>
+        </div>
+      </label>
+      </div>
+    </form>
+  </div>
+  <div class="panel">
+    {{if .Sessions}}
+      <div class="table-wrap">
+      <table class="data-table requests-table">
+        <thead><tr><th>Updated</th><th>Session</th><th>Context</th><th>Activity</th><th>Status</th><th>Preview</th></tr></thead>
+        <tbody>
+          {{range .Sessions}}
+            <tr>
+              <td class="muted">{{.DisplayTime}}</td>
+              <td><a class="session-link" href="{{.URL}}&amp;return_to={{urlquery $.ReturnTo}}" title="{{.ID}}">{{.ID}}</a></td>
+              <td><div class="context-primary">{{.Provider}}</div><div class="muted">{{if .Model}}{{.Model}}{{else}}Model unavailable{{end}}</div></td>
+              <td><div class="activity-lines"><span><strong>{{.TransactionCount}}</strong> transactions · <strong>{{.InspectionCount}}</strong> inspections</span><span><strong>{{.FindingCount}}</strong> findings · {{.DataSizeText}}</span></div></td>
+              <td><span class="badge {{.StatusClass}}">{{if .Blocked}}blocked{{else if .FindingCount}}flagged{{else}}clean{{end}}</span></td>
+              <td><a class="session-preview" href="{{.URL}}&amp;return_to={{urlquery $.ReturnTo}}">{{.ShortPreview}}</a></td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+      </div>
+    {{else}}<div class="empty">No matching sessions.</div>{{end}}
+  </div>
+{{template "foot" .}}
+{{end}}
+
+{{define "session_tabs"}}
+  <div class="toolbar" style="margin-bottom: 16px;">
+    <a class="action-link{{if ne .Title "Session Trace"}} active{{end}}" href="{{.Session.URL}}">Overview</a>
+    {{if .Session.TraceURL}}<a class="action-link{{if eq .Title "Session Trace"}} active{{end}}" href="{{.Session.TraceURL}}">Trace</a>{{end}}
+  </div>
+{{end}}
+
+{{define "session_detail"}}
+{{template "head" .}}
+  {{if .ReturnTo}}<div class="toolbar" style="margin-bottom: 16px;"><a class="action-link" href="{{.ReturnTo}}">Back to filtered sessions</a></div>{{end}}
+  {{template "session_tabs" .}}
+  {{with .Session}}
+    <div class="panel">
+      <dl class="detail">
+        <dt>Session ID</dt><dd class="mono">{{.ID}}</dd>
+        <dt>Provider</dt><dd>{{.Provider}}</dd>
+        <dt>Model</dt><dd>{{if .Model}}{{.Model}}{{else}}n/a{{end}}</dd>
+        <dt>Last Activity</dt><dd>{{.DisplayTime}}</dd>
+        <dt>Status</dt><dd><span class="badge {{.StatusClass}}">{{if .Blocked}}blocked{{else if .FindingCount}}flagged{{else}}clean{{end}}</span></dd>
+        <dt>Transactions</dt><dd>{{.TransactionCount}}</dd>
+        <dt>Inspections</dt><dd>{{.InspectionCount}}</dd>
+        <dt>Findings</dt><dd>{{.FindingCount}}</dd>
+        <dt>Data Size</dt><dd>{{.DataSizeText}}</dd>
+      </dl>
+      <h2>Transactions</h2>
+      {{range .Transactions}}
+        <div class="panel" style="margin-top: 12px;">
+          <h3>Transaction <span class="mono">{{.ID}}</span></h3>
+          <div class="evidence-meta">
+            <span>{{.DisplayTime}}</span>
+            <span>Model: {{if .Model}}{{.Model}}{{else}}n/a{{end}}</span>
+            <span>Findings: {{.FindingCount}}</span>
+            <span>Size: {{.DataSizeText}}</span>
+            <span class="badge {{.StatusClass}}">{{if .Blocked}}blocked{{else if .FindingCount}}flagged{{else}}clean{{end}}</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table inspection-table">
+              <thead><tr><th>Traffic</th><th>Status</th><th>Activity</th><th>Preview</th></tr></thead>
+              <tbody>
+                {{range .Inspections}}
+                  <tr>
+                    <td><span class="flow-chip">{{if eq .Direction "response"}}Response{{else}}Request{{end}}</span><div class="endpoint" style="margin-top: 6px;">{{.Endpoint}}</div><div class="muted">{{.Format}}{{if .Streamed}} · streamed{{end}}</div></td>
+                    <td><span class="badge {{.StatusClass}}">{{if .Blocked}}blocked{{else if .FindingCount}}flagged{{else}}clean{{end}}</span></td>
+                    <td><div class="activity-lines"><span><strong>{{.FindingCount}}</strong> findings</span><span>{{.DataSizeText}}</span></div></td>
+                    <td><a class="session-preview" href="/requests/{{.ID}}{{if $.ReturnTo}}?return_to={{urlquery $.ReturnTo}}{{end}}">{{.ShortPreview}}</a></td>
+                  </tr>
+                {{end}}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      {{end}}
+      <h2>Session Findings</h2>
+      {{template "related_findings_table" $}}
+    </div>
+  {{end}}
+{{template "foot" .}}
+{{end}}
+
+{{define "session_trace"}}
+{{template "head" .}}
+  {{if .ReturnTo}}<div class="toolbar" style="margin-bottom: 16px;"><a class="action-link" href="{{.ReturnTo}}">Back to filtered sessions</a></div>{{end}}
+  {{template "session_tabs" .}}
+  {{with .Session}}
+    <div class="panel">
+      <dl class="detail">
+        <dt>Session ID</dt><dd class="mono">{{.ID}}</dd>
+        <dt>Provider</dt><dd>{{.Provider}}</dd>
+        <dt>Model</dt><dd>{{if .Model}}{{.Model}}{{else}}n/a{{end}}</dd>
+        <dt>Last Activity</dt><dd>{{.DisplayTime}}</dd>
+      </dl>
+    </div>
+  {{end}}
+  {{if not .Trace.Available}}
+    <div class="panel"><div class="empty">No recorded traffic for this session.</div></div>
+  {{else}}
+    {{range .Trace.Steps}}
+      <div class="panel" style="margin-top: 12px;">
+        <div class="evidence-meta">
+          <span>Step {{.Order}}</span>
+          <span class="flow-chip">{{if eq .Direction "response"}}Response{{else}}Request{{end}}</span>
+          <span class="badge">{{.KindLabel}}</span>
+          {{if .Tool}}<span class="mono">{{.Tool}}</span>{{end}}
+          {{if .Role}}<span class="muted">role: {{.Role}}</span>{{end}}
+          <span>{{.DisplayTime}}</span>
+          <span class="badge {{.StatusClass}}">{{.StatusClass}}</span>
+        </div>
+        {{if .Snippet}}<pre>{{.Snippet}}</pre>{{end}}
+        {{if .Findings}}
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Rule</th><th>Severity</th><th>Action</th></tr></thead>
+              <tbody>
+                {{range .Findings}}
+                  <tr>
+                    <td><a href="/findings/{{.ID}}">{{.RuleName}}</a></td>
+                    <td><span class="badge {{.SeverityClass}}">{{.Severity}}</span></td>
+                    <td><span class="badge {{.ActionClass}}">{{.Action}}</span></td>
+                  </tr>
+                {{end}}
+              </tbody>
+            </table>
+          </div>
+        {{end}}
+      </div>
+    {{end}}
+  {{end}}
+{{template "foot" .}}
+{{end}}
+
+{{define "request_detail"}}
+{{template "head" .}}
+  {{if .ReturnTo}}<div class="toolbar" style="margin-bottom: 16px;"><a class="action-link" href="{{.ReturnTo}}">Back to filtered view</a></div>{{end}}
+  {{with .Request}}
+    <div class="panel">
+      <dl class="detail">
+        <dt>ID</dt><dd class="mono">{{.ID}}</dd>
+        <dt>Provider</dt><dd>{{.Provider}}</dd>
+        <dt>Transaction</dt><dd class="mono">{{if .TransactionID}}{{.TransactionID}}{{else}}n/a{{end}}</dd>
+        <dt>Session</dt><dd class="mono">{{if .SessionURL}}<a href="{{.SessionURL}}{{if $.ReturnTo}}&amp;return_to={{urlquery $.ReturnTo}}{{end}}">{{.SessionID}}</a>{{else}}n/a{{end}}</dd>
+        {{if .ParentResponseID}}<dt>Parent Response</dt><dd class="mono">{{.ParentResponseID}}</dd>{{end}}
+        {{if .ResponseID}}<dt>Provider Response</dt><dd class="mono">{{.ResponseID}}</dd>{{end}}
+        <dt>Direction</dt><dd>{{if .Direction}}{{.Direction}}{{else}}unknown{{end}}</dd>
+        <dt>Endpoint</dt><dd class="mono">{{if .Endpoint}}{{.Endpoint}}{{else}}{{.Source}}{{end}}</dd>
+        <dt>Model</dt><dd>{{if .Model}}{{.Model}}{{else}}n/a{{end}}</dd>
+        <dt>Format</dt><dd>{{if .Format}}{{.Format}}{{else}}unknown{{end}}{{if .Streamed}} (streamed){{end}}</dd>
+        <dt>Content Type</dt><dd class="mono">{{if .ContentType}}{{.ContentType}}{{else}}n/a{{end}}</dd>
+        <dt>Created</dt><dd>{{.DisplayTime}}</dd>
+        <dt>Status</dt><dd><span class="badge {{.StatusClass}}">{{if .Blocked}}blocked{{else if .FindingCount}}flagged{{else}}clean{{end}}</span></dd>
+        <dt>Detections</dt><dd>{{.FindingCount}}</dd>
+        <dt>Stored Findings</dt><dd>{{.StoredFindingCount}}</dd>
+        {{if .DuplicateFindingCount}}<dt>Deduplicated</dt><dd>{{.DuplicateFindingCount}}</dd>{{end}}
+        <dt>Data Size</dt><dd>{{.DataSizeText}}</dd>
+        <dt>Truncated</dt><dd>{{.Truncated}}</dd>
+        <dt>Inspection Capture Truncated</dt><dd>{{.InspectionTruncated}}</dd>
+        <dt>Source</dt><dd>{{.Source}}</dd>
+      </dl>
+      <h3>Findings On This Request</h3>
+      {{template "related_findings_table" $}}
+      {{if $.EvidenceHTML}}
+        <h3>Evidence From Full Request</h3>
+        {{with $.ActiveFinding}}
+          <div class="evidence-meta">
+            <span>Rule: {{.RuleName}}</span>
+            {{if .EvidenceMatch}}<span>Bytes: {{.EvidenceStart}}-{{.EvidenceEnd}}</span>{{end}}
+            {{if .EvidenceTruncated}}<span>Context window truncated</span>{{end}}
+            {{if not .HasEvidence}}<span>Stored finding snippet</span>{{end}}
+          </div>
+        {{end}}
+        <pre>{{$.EvidenceHTML}}</pre>
+      {{end}}
+      <h3>Stored Preview</h3>
+      <pre>{{$.PreviewHTML}}</pre>
+    </div>
+  {{end}}
+{{template "foot" .}}
+{{end}}
