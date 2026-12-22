@@ -225,7 +225,7 @@ func TestFindingReviewHandlerRequiresCSRFAndRedirects(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("missing CSRF status = %d, want 403", rec.Code)
 	}
-	form.Set("csrf", s.csrf)
+	form.Set("csrf", s.formToken(""))
 	req = httptest.NewRequest(http.MethodPost, "/findings/finding-1", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec = httptest.NewRecorder()
@@ -252,7 +252,7 @@ func TestFindingReviewPreservesFilteredList(t *testing.T) {
 	}
 
 	form := url.Values{
-		"csrf":          {s.csrf},
+		"csrf":          {s.formToken("")},
 		"provider":      {"openai"},
 		"review_status": {"confirmed"},
 		"return_to":     {returnTo},
@@ -287,7 +287,7 @@ func TestFindingsBulkReviewRequiresCSRFAndAppliesToEachSelection(t *testing.T) {
 		t.Fatalf("missing CSRF status = %d, want 403", rec.Code)
 	}
 
-	form.Set("csrf", s.csrf)
+	form.Set("csrf", s.formToken(""))
 	req = httptest.NewRequest(http.MethodPost, "/findings/bulk", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec = httptest.NewRecorder()
@@ -313,7 +313,7 @@ func TestFindingsBulkReviewSkipsUnknownSelectionsAndPreservesFilteredList(t *tes
 	returnTo := "/findings?provider=openai"
 
 	form := url.Values{
-		"csrf":             {s.csrf},
+		"csrf":             {s.formToken("")},
 		"selected_finding": {"openai|finding-1", "openai|does-not-exist"},
 		"bulk_action":      {"confirmed"},
 		"return_to":        {returnTo},
@@ -363,7 +363,7 @@ func TestRuleActionsPreserveFilteredList(t *testing.T) {
 	}
 
 	form := url.Values{
-		"csrf":      {s.csrf},
+		"csrf":      {s.formToken("")},
 		"return_to": {returnTo},
 	}
 	req := httptest.NewRequest(http.MethodPost, "/rules/bulk", strings.NewReader(form.Encode()))
@@ -381,13 +381,13 @@ func TestSessionNavigationPreservesFilteredList(t *testing.T) {
 	srv := newServer(Options{})
 
 	listRec := httptest.NewRecorder()
-	srv.render(listRec, "requests", pageData{Title: "Sessions", Sessions: []SessionRow{session}, ReturnTo: returnTo})
+	srv.render(listRec, httptest.NewRequest(http.MethodGet, "/", nil), "requests", pageData{Title: "Sessions", Sessions: []SessionRow{session}, ReturnTo: returnTo})
 	if !strings.Contains(listRec.Body.String(), `return_to=%2Frequests%3Fblocked%3Dfalse%26provider%3Dopenai`) {
 		t.Fatalf("session link did not carry filtered list; body=%s", listRec.Body.String())
 	}
 
 	detailRec := httptest.NewRecorder()
-	srv.render(detailRec, "session_detail", pageData{Title: "Session", Session: &session, ReturnTo: returnTo})
+	srv.render(detailRec, httptest.NewRequest(http.MethodGet, "/", nil), "session_detail", pageData{Title: "Session", Session: &session, ReturnTo: returnTo})
 	if !strings.Contains(detailRec.Body.String(), `href="/requests?blocked=false&amp;provider=openai">Back to filtered sessions</a>`) {
 		t.Fatalf("session detail did not render filtered back link; body=%s", detailRec.Body.String())
 	}
@@ -435,7 +435,7 @@ func TestRuleUpdateWritesRuleStore(t *testing.T) {
 
 	s := newServer(Options{Stores: []StoreRef{{Name: "openai", Path: dir}}})
 	form := url.Values{
-		"csrf":        {s.csrf},
+		"csrf":        {s.formToken("")},
 		"enabled":     {"false"},
 		"severity":    {"critical"},
 		"action":      {"block"},
@@ -492,7 +492,7 @@ func TestRuleHandlersSerializeConcurrentWrites(t *testing.T) {
 				action = "block"
 			}
 			form := url.Values{
-				"csrf":        {s.csrf},
+				"csrf":        {s.formToken("")},
 				"enabled":     {"true"},
 				"severity":    {"warn"},
 				"action":      {action},
@@ -1462,12 +1462,12 @@ func TestSessionDetailRendersRequestAndResponseTogether(t *testing.T) {
 		}},
 	}
 	rec := httptest.NewRecorder()
-	srv.render(rec, "session_detail", pageData{Title: "Session", Session: &session})
+	srv.render(rec, httptest.NewRequest(http.MethodGet, "/", nil), "session_detail", pageData{Title: "Session", Session: &session})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body=%s", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Luminate OSS - Session</title>", "session-1", "txn-1", "request", "response", "prompt", "answer"} {
+	for _, want := range []string{"Luminate - Session</title>", "session-1", "txn-1", "request", "response", "prompt", "answer"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("session detail missing %q", want)
 		}

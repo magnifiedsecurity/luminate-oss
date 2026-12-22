@@ -232,7 +232,18 @@ func (s *server) renderLogin(w http.ResponseWriter, r *http.Request, next, messa
 }
 
 func (s *server) signLoginToken(payload string) string {
-	mac := hmac.New(sha256.New, []byte(s.csrf))
+	return s.csrfMAC("login", payload)
+}
+
+// Bind authenticated forms to the browser session. Basic Auth clients have
+// no session cookie and use a separate, server-local token.
+func (s *server) formToken(session string) string {
+	return s.csrfMAC("form", session)
+}
+
+func (s *server) csrfMAC(purpose, payload string) string {
+	mac := hmac.New(sha256.New, []byte(s.csrfKey))
+	_, _ = mac.Write([]byte(purpose + "\x00"))
 	_, _ = mac.Write([]byte(payload))
 	return hex.EncodeToString(mac.Sum(nil))
 }

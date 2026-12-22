@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Build and deploy the single-endpoint Luminate OSS stack with Docker Compose.
+# Build and deploy the single-endpoint Luminate stack with Docker Compose.
 #
 set -euo pipefail
 
@@ -17,7 +17,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 usage() {
   cat <<'EOF'
-Deploy Luminate OSS as one authenticated gateway plus its dashboard.
+Deploy Luminate as one authenticated gateway plus its dashboard.
 
 Usage:
   ./install.sh --route PROVIDER=URL [--route PROVIDER=URL ...] [options] [gateway|dashboard|all...]
@@ -260,7 +260,7 @@ validate_routes() {
     esac
     case "$part" in
       *=*) ;;
-      *) echo "error: route '$part' must be PROVIDER=URL" >&2; exit 1 ;;
+      *) echo "error: route must be PROVIDER=URL" >&2; exit 1 ;;
     esac
     name="$(validate_provider "${part%%=*}")"
     upstream="${part#*=}"
@@ -545,16 +545,20 @@ wait_health() {
 }
 
 deploy() {
+  if [[ "$TOKEN" == replace-with-a-long-random-token || "$UI_PASSWORD" == replace-with-a-separate-long-random-password ]]; then
+    echo "error: clear the example token and password in .env to generate private credentials" >&2
+    exit 1
+  fi
   require_docker
   write_env
 
-  echo "==> Deploying Luminate OSS"
+  echo "==> Deploying Luminate"
   echo "    providers: $(provider_list "$ROUTES")"
   [ -n "$DEFAULT_PROVIDER" ] && echo "    default provider: $DEFAULT_PROVIDER"
   [ -n "$UNAUTHENTICATED_PROVIDERS" ] && echo "    no-auth providers: $UNAUTHENTICATED_PROVIDERS"
   echo "    mode: $MODE  profile: $RULE_PROFILE  storage: $REDACT  traffic: $REDACT_TRAFFIC"
   echo "    services: ${SELECTED_SERVICES[*]}"
-  echo "    building luminate-oss:latest"
+  echo "    building the Luminate image"
   (cd "$REPO_DIR" && docker compose -f "$COMPOSE_FILE" build "${SELECTED_SERVICES[0]}")
   echo "    starting services"
   (cd "$REPO_DIR" && docker compose -f "$COMPOSE_FILE" up -d --no-build "${SELECTED_SERVICES[@]}")
@@ -563,7 +567,7 @@ deploy() {
   service_selected dashboard && wait_health "$UI_PORT" "Dashboard" "$UI_BIND_HOST"
 
   echo
-  echo "Luminate OSS is deployed."
+  echo "Luminate is deployed."
   service_selected gateway && echo "  Gateway:   $PUBLIC_URL"
   service_selected dashboard && echo "  Dashboard: $DASHBOARD_URL"
   service_selected dashboard && echo "  Login:     $UI_USERNAME / <LUMINATE_UI_PASSWORD from .env>"
@@ -601,7 +605,7 @@ uninstall() {
   export LUMINATE_UI_USERNAME="${LUMINATE_UI_USERNAME:-admin}"
   export LUMINATE_UI_PASSWORD="${LUMINATE_UI_PASSWORD:-unused}"
   (cd "$REPO_DIR" && docker compose -f "$COMPOSE_FILE" down)
-  echo "Luminate OSS stopped. The data volume and .env remain."
+  echo "Luminate stopped. The data volume and .env remain."
 }
 
 if [ "$CLEAN_FINDINGS" -eq 1 ]; then

@@ -45,3 +45,25 @@ func TestDisabledEmitterCanCloseMoreThanOnce(t *testing.T) {
 	emitter.Close()
 	emitter.Close()
 }
+
+func TestEmitterRejectsRedirects(t *testing.T) {
+	destination := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("metrics client followed a redirect")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer destination.Close()
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", destination.URL)
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	}))
+	defer endpoint.Close()
+	for _, format := range []string{"json", "datadog"} {
+		t.Run(format, func(t *testing.T) {
+			emitter := New(Config{URL: endpoint.URL, APIKey: "test-key", Format: format})
+			defer emitter.Close()
+			if err := emitter.send(Event{Type: "finding"}); err == nil {
+				t.Error("redirect reported as successful delivery")
+			}
+		})
+	}
+}

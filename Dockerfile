@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1@sha256:87999aa3d42bdc6bea60565083ee17e86d1f3339802f543c0d03998580f9cb89
 
-FROM golang:1.26@sha256:3aff6657219a4d9c14e27fb1d8976c49c29fddb70ba835014f477e1c70636647 AS build
+FROM golang:1.26.12@sha256:32e4116251cf38ec753a68834050bf4c973d3fd6678ffc02a0d932d1bcd4b0f3 AS build
 WORKDIR /src
 
 ARG LUMINATE_VERSION=dev
@@ -19,7 +19,7 @@ RUN mkdir -p /out/store
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:f5b485ea962d9bd1186b2f6b3a061191539b905b82ec395de78cbfae51f20e35
 
-LABEL org.opencontainers.image.title="Luminate OSS" \
+LABEL org.opencontainers.image.title="Luminate" \
       org.opencontainers.image.description="Inline security gateway for LLM API traffic" \
       org.opencontainers.image.vendor="Magnified Security" \
       org.opencontainers.image.licenses="GPL-3.0-only"

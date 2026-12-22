@@ -1,12 +1,12 @@
-# Luminate OSS
+# Luminate
 
 > Inspect, govern, and understand LLM traffic from one gateway
 
-[![Go 1.25.12+](https://img.shields.io/badge/Go-1.25.12%2B-00ADD8?logo=go)](https://go.dev/)
+[![Go 1.26.12+](https://img.shields.io/badge/Go-1.26.12%2B-00ADD8?logo=go)](https://go.dev/)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-Luminate OSS is an open-source, self-hosted security gateway for AI clients
+Luminate is an open-source, self-hosted security gateway for AI clients
 and model providers. It inspects prompts, tool calls and responses locally
 in Go. Operators can test custom regex rules, review findings and trace
 sessions in the dashboard.
@@ -27,12 +27,12 @@ For measured throughput, detection latency and test commands, see
 ### Dashboard Overview
 
 <a href="images/dashboard.png">
-  <img src="images/dashboard.png" alt="Luminate OSS dashboard showing sample traffic and security findings">
+  <img src="images/dashboard.png" alt="Luminate dashboard showing sample traffic and security findings">
 </a>
 
 _The dashboard shows synthetic traffic and findings._
 
-## Why Luminate OSS
+## Why Luminate
 
 - **One gateway, many providers** — route by URL prefix or configure a default
   provider for clients with fixed base URLs.
@@ -99,8 +99,8 @@ The Docker deployment runs two services:
 - `curl` for installer health checks
 - Python 3 when using the Claude Code client helper
 
-For local development without Docker, use Go 1.25.12 or newer. Earlier Go
-1.25 patch releases contain standard-library vulnerabilities reachable through
+For local development without Docker, use Go 1.26.12 or newer. Earlier Go
+1.26 patch releases contain standard-library vulnerabilities reachable through
 the HTTP proxy and dashboard.
 
 ## Quick Start
@@ -171,17 +171,20 @@ LUMINATE_UI_BIND_HOST=127.0.0.1
 LUMINATE_DASHBOARD_PUBLIC_URL=http://127.0.0.1:9090
 ```
 
-There is no built-in password. The installer generates one when it is absent;
-you can choose your own for a local install. Native Go installs use the same
-environment variables, exported into the dashboard process.
+The installer generates a password when it is absent. If you copied an older
+`.env.example`, clear any unchanged example password and token in `.env` and
+run `./install.sh` to generate private credentials. Update clients that used
+the old gateway token. For native Go installs, export the same environment
+variables to the dashboard process.
 
 Browser sessions expire after eight hours. Sign out revokes the session on the
 server, and restarting the dashboard (including after changing credentials)
 invalidates all sessions. Cookies are HttpOnly, SameSite=Lax, and host-only.
-Login and state-changing forms have CSRF protection. Credential attempts share
-a limit of ten initially, refilling by one every six seconds. Explicit HTTP
-Basic Auth remains available for scripts, including `/api/summary`, using the
-same credentials and attempt limit. `/healthz` stays unauthenticated for Docker.
+Login forms use signed CSRF tokens. After sign-in, the dashboard binds form
+tokens to the browser session and accepts changes only in the POST body.
+The dashboard allows ten initial sign-in attempts and restores one attempt
+every six seconds. Scripts can use HTTP Basic Auth for `/api/summary` with
+the same credentials and attempt limit. `/healthz` stays unauthenticated for Docker.
 
 Nginx runs upstream on your existing server. This stack does not install nginx.
 The dashboard publishes only on `127.0.0.1` by default, independently of the
@@ -260,7 +263,10 @@ Proxy-Authorization: Bearer <LUMINATE_AUTH_TOKEN from .env>
 
 The upstream provider credential stays in its usual header, such as
 `Authorization` or `x-api-key`. The gateway removes `Proxy-Authorization` before
-forwarding.
+forwarding. Browsers share cookies across ports on the same host. To keep
+dashboard sessions private, the gateway strips `Cookie` headers from provider
+requests and `Set-Cookie` headers from provider responses. Use header-based
+provider authentication.
 
 ### Session Correlation
 
@@ -341,7 +347,9 @@ Override route names or URLs with:
 ./client.sh --codex-url http://127.0.0.1:7080/lmstudio/v1 codex
 ```
 
-The script backs up files before changing them. Remove its settings with:
+The script creates private backups before changing files. Backups can contain
+tokens, including after uninstall. Run the corresponding command below to
+remove the active settings.
 
 ```bash
 ./client.sh --uninstall claude
@@ -641,8 +649,9 @@ code. Keep `.env` private and use `.env.example` as a reference.
 
 Optional metrics forwarding uses `LUMINATE_METRICS_URL`,
 `LUMINATE_METRICS_API_KEY`, `LUMINATE_METRICS_FORMAT` (`json` or `datadog`),
-and `LUMINATE_METRICS_SERVICE`. External metrics URLs must use HTTPS; local and
-private destinations may use HTTP.
+and `LUMINATE_METRICS_SERVICE`. External metrics URLs require HTTPS. Local and
+private destinations may use HTTP. Configure the final destination URL directly.
+The emitter rejects redirects to keep events and API keys at that endpoint.
 
 Metrics delivery is asynchronous and non-blocking. The gateway emits finding,
 request, blocked, redacted, and heartbeat events; a full queue or unavailable
@@ -709,6 +718,7 @@ go test -race ./...
 go test ./internal/proxy -run '^$' -fuzz=FuzzInspectionView -fuzztime=10s -parallel=2
 go test ./internal/engine -run '^$' -fuzz=FuzzPrefilter -fuzztime=10s -parallel=2
 go vet ./...
+go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 go run honnef.co/go/tools/cmd/staticcheck@v0.7.0 ./...
 bash -n install.sh
 bash -n client.sh
@@ -720,10 +730,10 @@ LUMINATE_UI_PASSWORD=test-password \
 docker compose --env-file /dev/null config --quiet
 ```
 
-Staticcheck is a development-only tool downloaded by `go run`; the application
-still uses only the Go standard library. Compose validation uses placeholder
-values rather than reading or modifying your `.env`. None of these checks
-starts containers or clears traffic.
+The development checks download Staticcheck and govulncheck via `go run`.
+The application uses only the Go standard library. Compose validation uses
+placeholder values and leaves your `.env` untouched. These checks run without
+starting containers or clearing traffic.
 
 The Go suite includes isolated installer/client behavior tests using temporary
 fixtures and stubbed Docker/health-check commands; it does not deploy services
@@ -766,8 +776,8 @@ it can delete ignored credentials and untracked implementation/test files.
 Build and inspect version metadata:
 
 ```bash
-go build -o luminate-oss .
-./luminate-oss -version
+go build -o luminate .
+./luminate -version
 ```
 
 Run directly:
@@ -775,11 +785,11 @@ Run directly:
 ```bash
 LUMINATE_PROVIDER_ROUTES=openai=https://api.openai.com \
 LUMINATE_AUTH_TOKEN=development-token \
-LUMINATE_DB=/tmp/luminate-oss-dev \
-./luminate-oss
+LUMINATE_DB=/tmp/luminate-dev \
+./luminate
 ```
 
 ## License
 
-Luminate OSS is licensed under the GNU General Public License v3.0 only. See
+Luminate is licensed under the GNU General Public License v3.0 only. See
 [LICENSE](LICENSE).

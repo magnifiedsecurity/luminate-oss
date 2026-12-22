@@ -49,7 +49,7 @@ func OptionsFromEnv() (Options, error) {
 	}
 	user := strings.TrimSpace(os.Getenv("LUMINATE_UI_USERNAME"))
 	pass := os.Getenv("LUMINATE_UI_PASSWORD")
-	if user == "" || pass == "" {
+	if user == "" || strings.TrimSpace(pass) == "" || pass == "replace-with-a-separate-long-random-password" {
 		return Options{}, errors.New("LUMINATE_UI_USERNAME and LUMINATE_UI_PASSWORD are required")
 	}
 	// Use operator configuration, never untrusted forwarded headers, to decide
@@ -99,7 +99,7 @@ func ListenAndServe(opts Options) error {
 		errCh <- httpSrv.ListenAndServe()
 	}()
 
-	slog.Info("luminate-oss dashboard listening",
+	slog.Info("Luminate dashboard listening",
 		"addr", opts.Addr,
 		"stores", len(opts.Stores),
 		"auth", opts.Username != "",
@@ -112,7 +112,7 @@ func ListenAndServe(opts Options) error {
 		}
 		return nil
 	case <-ctx.Done():
-		slog.Info("luminate-oss dashboard shutting down")
+		slog.Info("Luminate dashboard shutting down")
 		shutCtx, cancel := context.WithTimeout(context.Background(), opts.ShutdownTimeout)
 		defer cancel()
 		return httpSrv.Shutdown(shutCtx)
@@ -122,7 +122,7 @@ func ListenAndServe(opts Options) error {
 type server struct {
 	opts      Options
 	tpl       *template.Template
-	csrf      string
+	csrfKey   string
 	ruleMu    sync.Mutex
 	findingMu sync.Mutex
 	authMu    sync.Mutex
@@ -137,7 +137,7 @@ func newServer(opts Options) *server {
 		tpl: template.Must(template.New("dashboard").Funcs(template.FuncMap{
 			"assetVersion": func() string { return dashboardScriptVersion },
 		}).Parse(pageTemplates + loginTemplate)),
-		csrf:     newToken() + newToken(),
+		csrfKey:  newToken() + newToken(),
 		sessions: make(map[string]time.Time),
 		attempts: loginBurst,
 		refilled: time.Now(),

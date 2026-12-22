@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -44,7 +45,7 @@ func ConfigFromEnv() (Config, error) {
 	rawURL := strings.TrimSpace(os.Getenv("LUMINATE_METRICS_URL"))
 	if rawURL != "" {
 		parsed, err := url.Parse(rawURL)
-		if err != nil || parsed.Host == "" {
+		if err != nil || parsed.Hostname() == "" {
 			return Config{}, fmt.Errorf("LUMINATE_METRICS_URL must be an absolute URL")
 		}
 		if parsed.User != nil {
@@ -104,6 +105,10 @@ func New(cfg Config) *Emitter {
 		host: host,
 		client: &http.Client{
 			Timeout: 10 * time.Second,
+			// Events and API keys belong only at the configured endpoint.
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
 		},
 		ch:     make(chan Event, 512),
 		done:   make(chan struct{}),
@@ -202,7 +207,7 @@ func (e *Emitter) send(ev Event) error {
 	// e.cfg.URL is operator-supplied via LUMINATE_METRICS_URL (env var), not user input.
 	req, err := http.NewRequestWithContext(e.ctx, http.MethodPost, e.cfg.URL, bytes.NewReader(body)) //nolint:gosec
 	if err != nil {
-		return fmt.Errorf("build request: %w", err)
+		return errors.New("invalid metrics request")
 	}
 	req.Header.Set("Content-Type", contentType)
 	if e.cfg.APIKey != "" {
@@ -215,12 +220,16 @@ func (e *Emitter) send(ev Event) error {
 
 	resp, err := e.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("http post: %w", err)
+		// The URL in a transport error may include a private webhook token.
+		if errors.Is(err, context.DeadlineExceeded) {
+			return errors.New("metrics HTTP request timed out")
+		}
+		return errors.New("metrics HTTP request failed")
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64*1024))
 
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("endpoint returned %d", resp.StatusCode)
 	}
 	return nil

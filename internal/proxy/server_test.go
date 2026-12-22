@@ -233,3 +233,45 @@ func TestOptionsFromEnvRejectsInvalidNumericConfig(t *testing.T) {
 		t.Fatalf("OptionsFromEnv() error = %v, want max body validation error", err)
 	}
 }
+
+func TestRateLimitRejectsNonFiniteValues(t *testing.T) {
+	t.Setenv("LUMINATE_PROVIDER_ROUTES", "local=http://localhost:11434")
+	for _, key := range []string{"LUMINATE_RATE_RPS", "LUMINATE_RATE_BURST"} {
+		t.Run(key, func(t *testing.T) {
+			for _, value := range []string{"NaN", "+Inf"} {
+				t.Setenv(key, value)
+				if _, err := OptionsFromEnv(); err == nil || !strings.Contains(err.Error(), key) {
+					t.Errorf("accepted %s=%s or returned wrong error: %v", key, value, err)
+				}
+			}
+		})
+	}
+}
+
+func TestClientIPUsesNearestUntrustedHopAcrossHeaderLines(t *testing.T) {
+	trusted, err := parseCIDRs("10.0.0.0/8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "10.0.0.1:443"
+	req.Header.Add("X-Forwarded-For", "198.51.100.1")
+	req.Header.Add("X-Forwarded-For", "203.0.113.5, 10.0.0.2")
+	if got := clientIP(req, trusted); got != "203.0.113.5" {
+		t.Errorf("unexpected rate limit key %q", got)
+	}
+	req.Header.Add("X-Forwarded-For", "invalid")
+	if got := clientIP(req, trusted); got != "10.0.0.1" {
+		t.Errorf("malformed chain should fall back to peer, got %q", got)
+	}
+}
+
+func TestProxyRejectsExampleToken(t *testing.T) {
+	t.Setenv("LUMINATE_PROVIDER_ROUTES", "local=http://localhost:11434")
+	for _, token := range []string{"   ", "replace-with-a-long-random-token"} {
+		t.Setenv("LUMINATE_AUTH_TOKEN", token)
+		if _, err := OptionsFromEnv(); err == nil {
+			t.Error("accepted placeholder gateway token")
+		}
+	}
+}

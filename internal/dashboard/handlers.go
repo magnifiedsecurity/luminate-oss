@@ -50,7 +50,7 @@ func (s *server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	snap := s.snapshot()
-	s.render(w, "dashboard", pageData{
+	s.render(w, r, "dashboard", pageData{
 		Title:  "Dashboard",
 		Active: "dashboard",
 		Snap:   snap,
@@ -69,7 +69,7 @@ func (s *server) handleFindings(w http.ResponseWriter, r *http.Request) {
 	snap := s.snapshot()
 	f := filtersFromQuery(r)
 	rows := filterFindings(snap.Findings, f)
-	s.render(w, "findings", pageData{
+	s.render(w, r, "findings", pageData{
 		Title:     "Findings",
 		Active:    "findings",
 		ReturnTo:  currentListURL(r, "/findings"),
@@ -78,7 +78,6 @@ func (s *server) handleFindings(w http.ResponseWriter, r *http.Request) {
 		Findings:  rows,
 		Providers: snap.Providers,
 		Rules:     snap.Rules,
-		CSRFToken: s.csrf,
 	})
 }
 
@@ -93,9 +92,9 @@ func (s *server) handleFindingDetail(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid csrf token", http.StatusForbidden)
 			return
 		}
-		provider := strings.TrimSpace(r.Form.Get("provider"))
-		status := strings.TrimSpace(r.Form.Get("review_status"))
-		returnTo := safeReturnTo(r.Form.Get("return_to"), "/findings/"+url.PathEscape(id), "/findings", "/requests", "/rules")
+		provider := strings.TrimSpace(r.PostForm.Get("provider"))
+		status := strings.TrimSpace(r.PostForm.Get("review_status"))
+		returnTo := safeReturnTo(r.PostForm.Get("return_to"), "/findings/"+url.PathEscape(id), "/findings", "/requests", "/rules")
 		if err := s.setFindingReview(provider, id, status, actorFromRequest(r)); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -119,13 +118,12 @@ func (s *server) handleFindingDetail(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			s.render(w, "finding_detail", pageData{
+			s.render(w, r, "finding_detail", pageData{
 				Title:           "Finding",
 				Active:          "findings",
 				Snap:            snap,
 				Finding:         &f,
 				RelatedFindings: related,
-				CSRFToken:       s.csrf,
 				ReturnTo:        returnTo,
 			})
 			return
@@ -149,13 +147,13 @@ func (s *server) handleFindingsBulk(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid csrf token", http.StatusForbidden)
 		return
 	}
-	returnTo := safeReturnTo(r.Form.Get("return_to"), "/findings", "/findings")
-	selected := r.Form["selected_finding"]
+	returnTo := safeReturnTo(r.PostForm.Get("return_to"), "/findings", "/findings")
+	selected := r.PostForm["selected_finding"]
 	if len(selected) == 0 {
 		http.Redirect(w, r, returnTo, http.StatusSeeOther)
 		return
 	}
-	status := strings.TrimSpace(r.Form.Get("bulk_action"))
+	status := strings.TrimSpace(r.PostForm.Get("bulk_action"))
 	if status != "confirmed" && status != "false_positive" && status != "unreviewed" {
 		http.Error(w, "bulk action must be confirmed, false_positive, or unreviewed", http.StatusBadRequest)
 		return
@@ -198,7 +196,7 @@ func (s *server) handleRequests(w http.ResponseWriter, r *http.Request) {
 	snap := s.snapshot()
 	f := filtersFromQuery(r)
 	rows := filterSessions(snap.Sessions, f)
-	s.render(w, "requests", pageData{
+	s.render(w, r, "requests", pageData{
 		Title:     "Sessions",
 		Active:    "requests",
 		ReturnTo:  currentListURL(r, "/requests"),
@@ -226,7 +224,7 @@ func (s *server) handleSessionDetail(w http.ResponseWriter, r *http.Request) {
 	for _, session := range snap.Sessions {
 		if session.Provider == provider && session.ID == id {
 			if trace {
-				s.render(w, "session_trace", pageData{
+				s.render(w, r, "session_trace", pageData{
 					Title:    "Session Trace",
 					Active:   "requests",
 					Snap:     snap,
@@ -236,7 +234,7 @@ func (s *server) handleSessionDetail(w http.ResponseWriter, r *http.Request) {
 				})
 				return
 			}
-			s.render(w, "session_detail", pageData{
+			s.render(w, r, "session_detail", pageData{
 				Title:           "Session",
 				Active:          "requests",
 				Snap:            snap,
@@ -266,7 +264,7 @@ func (s *server) handleRequestDetail(w http.ResponseWriter, r *http.Request) {
 		if req.ID == id {
 			activeFindingID := strings.TrimSpace(r.URL.Query().Get("finding"))
 			active := activeFinding(req.Findings, activeFindingID)
-			s.render(w, "request_detail", pageData{
+			s.render(w, r, "request_detail", pageData{
 				Title:           "Request",
 				Active:          "requests",
 				Snap:            snap,
@@ -296,7 +294,7 @@ func (s *server) handleRules(w http.ResponseWriter, r *http.Request) {
 	snap := s.snapshot()
 	f := filtersFromQuery(r)
 	rows := filterRules(groupRuleRows(snap.RuleRows), f)
-	s.render(w, "rules", pageData{
+	s.render(w, r, "rules", pageData{
 		Title:     "Rules",
 		Active:    "rules",
 		ReturnTo:  currentListURL(r, "/rules"),
@@ -304,34 +302,33 @@ func (s *server) handleRules(w http.ResponseWriter, r *http.Request) {
 		Filters:   f,
 		RuleRows:  rows,
 		Providers: snap.Providers,
-		CSRFToken: s.csrf,
 	})
 }
 
 func (s *server) handleRuleNew(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		s.renderRuleNew(w, defaultRuleDraft(s.snapshot().Providers), nil, nil)
+		s.renderRuleNew(w, r, defaultRuleDraft(s.snapshot().Providers), nil, nil)
 	case http.MethodPost:
 		if !s.validCSRF(r) {
 			http.Error(w, "invalid csrf token", http.StatusForbidden)
 			return
 		}
 		draft := ruleDraftFromForm(r)
-		if r.Form.Get("intent") == "test" {
+		if r.PostForm.Get("intent") == "test" {
 			result, err := testDraftRule(draft)
-			s.renderRuleNew(w, draft, result, err)
+			s.renderRuleNew(w, r, draft, result, err)
 			return
 		}
 		rule, provider, err := ruleFromForm(r, true)
 		if err != nil {
-			s.renderRuleNew(w, draft, nil, err)
+			s.renderRuleNew(w, r, draft, nil, err)
 			return
 		}
 		if err := s.mutateRules(func() error {
 			return s.addRule(provider, rule, actorFromRequest(r))
 		}); err != nil {
-			s.renderRuleNew(w, draft, nil, err)
+			s.renderRuleNew(w, r, draft, nil, err)
 			return
 		}
 		if provider == "all" {
@@ -353,13 +350,13 @@ func (s *server) handleRulesBulk(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid csrf token", http.StatusForbidden)
 		return
 	}
-	selected := r.Form["selected_rule"]
-	returnTo := safeReturnTo(r.Form.Get("return_to"), "/rules", "/rules")
+	selected := r.PostForm["selected_rule"]
+	returnTo := safeReturnTo(r.PostForm.Get("return_to"), "/rules", "/rules")
 	if len(selected) == 0 {
 		http.Redirect(w, r, returnTo, http.StatusSeeOther)
 		return
 	}
-	action := strings.ToLower(strings.TrimSpace(r.Form.Get("bulk_action")))
+	action := strings.ToLower(strings.TrimSpace(r.PostForm.Get("bulk_action")))
 	if err := s.mutateRules(func() error {
 		switch action {
 		case "enable":
@@ -384,17 +381,16 @@ func (s *server) handleRulesBulk(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, returnTo, http.StatusSeeOther)
 }
 
-func (s *server) renderRuleNew(w http.ResponseWriter, draft RuleDraft, test *RuleTestResult, formErr error) {
+func (s *server) renderRuleNew(w http.ResponseWriter, r *http.Request, draft RuleDraft, test *RuleTestResult, formErr error) {
 	snap := s.snapshot()
 	if draft.Provider == "" && len(snap.Providers) > 0 {
 		draft.Provider = snap.Providers[0]
 	}
-	s.render(w, "rule_new", pageData{
+	s.render(w, r, "rule_new", pageData{
 		Title:      "New Rule",
 		Active:     "rules",
 		Snap:       snap,
 		Providers:  snap.Providers,
-		CSRFToken:  s.csrf,
 		FormError:  errorString(formErr),
 		TestResult: test,
 		RuleDraft:  draft,
@@ -412,11 +408,11 @@ func (s *server) handleRuleDetail(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid csrf token", http.StatusForbidden)
 			return
 		}
-		returnTo, _ := validReturnTo(r.Form.Get("return_to"), "/rules")
+		returnTo, _ := validReturnTo(r.PostForm.Get("return_to"), "/rules")
 		switch action {
 		case "update":
 			if err := s.mutateRules(func() error { return s.updateRule(provider, id, r) }); err != nil {
-				s.ruleDetailError(w, provider, id, err, returnTo)
+				s.ruleDetailError(w, r, provider, id, err, returnTo)
 				return
 			}
 			redirectTo := safeReturnTo(returnTo, "/rules/"+url.PathEscape(provider)+"/"+url.PathEscape(id), "/rules")
@@ -425,14 +421,14 @@ func (s *server) handleRuleDetail(w http.ResponseWriter, r *http.Request) {
 		case "test":
 			result, err := s.testRule(provider, id, r)
 			if err != nil {
-				s.ruleDetailError(w, provider, id, err, returnTo)
+				s.ruleDetailError(w, r, provider, id, err, returnTo)
 				return
 			}
-			s.renderRuleDetail(w, provider, id, result, nil, returnTo)
+			s.renderRuleDetail(w, r, provider, id, result, nil, returnTo)
 			return
 		case "delete":
 			if err := s.mutateRules(func() error { return s.deleteRule(provider, id, r) }); err != nil {
-				s.ruleDetailError(w, provider, id, err, returnTo)
+				s.ruleDetailError(w, r, provider, id, err, returnTo)
 				return
 			}
 			redirectTo := safeReturnTo(returnTo, "/rules?provider="+url.QueryEscape(provider), "/rules")
@@ -448,7 +444,7 @@ func (s *server) handleRuleDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	returnTo, _ := validReturnTo(r.URL.Query().Get("return_to"), "/rules")
-	s.renderRuleDetail(w, provider, id, nil, nil, returnTo)
+	s.renderRuleDetail(w, r, provider, id, nil, nil, returnTo)
 }
 
 func (s *server) handleSummaryAPI(w http.ResponseWriter, r *http.Request) {
@@ -467,7 +463,8 @@ func (s *server) validCSRF(r *http.Request) bool {
 	if err := r.ParseForm(); err != nil {
 		return false
 	}
-	return subtle.ConstantTimeCompare([]byte(r.Form.Get("csrf")), []byte(s.csrf)) == 1
+	want := s.formToken(s.requestCookie(r, "luminate_session"))
+	return subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")), []byte(want)) == 1
 }
 
 func (s *server) mutateRules(fn func() error) error {
@@ -515,11 +512,11 @@ func safeReturnTo(raw, fallback string, allowedPaths ...string) string {
 	return fallback
 }
 
-func (s *server) ruleDetailError(w http.ResponseWriter, provider, id string, err error, returnTo string) {
-	s.renderRuleDetail(w, provider, id, nil, err, returnTo)
+func (s *server) ruleDetailError(w http.ResponseWriter, r *http.Request, provider, id string, err error, returnTo string) {
+	s.renderRuleDetail(w, r, provider, id, nil, err, returnTo)
 }
 
-func (s *server) renderRuleDetail(w http.ResponseWriter, provider, id string, test *RuleTestResult, formErr error, returnTo string) {
+func (s *server) renderRuleDetail(w http.ResponseWriter, r *http.Request, provider, id string, test *RuleTestResult, formErr error, returnTo string) {
 	snap := s.snapshot()
 	rows := snap.RuleRows
 	if provider == "all" {
@@ -528,13 +525,12 @@ func (s *server) renderRuleDetail(w http.ResponseWriter, provider, id string, te
 	for _, row := range rows {
 		if ruleRowMatchesRoute(row, provider, id) {
 			related := findingsForRule(snap.Findings, row, 20)
-			s.render(w, "rule_detail", pageData{
+			s.render(w, r, "rule_detail", pageData{
 				Title:           "Rule",
 				Active:          "rules",
 				Snap:            snap,
 				RuleRow:         &row,
 				RelatedFindings: related,
-				CSRFToken:       s.csrf,
 				TestResult:      test,
 				FormError:       errorString(formErr),
 				ReturnTo:        returnTo,
@@ -552,9 +548,9 @@ func ruleRowMatchesRoute(row RuleRow, provider, id string) bool {
 	return row.Provider == provider && (row.ID == id || (row.Builtin && row.Name == id))
 }
 
-func (s *server) render(w http.ResponseWriter, name string, data pageData) {
+func (s *server) render(w http.ResponseWriter, r *http.Request, name string, data pageData) {
 	data.Username = s.opts.Username
-	data.CSRFToken = s.csrf
+	data.CSRFToken = s.formToken(s.requestCookie(r, "luminate_session"))
 	var output bytes.Buffer
 	if err := s.tpl.ExecuteTemplate(&output, name, data); err != nil {
 		slog.Error("dashboard render failed", "template", name, "err", err)

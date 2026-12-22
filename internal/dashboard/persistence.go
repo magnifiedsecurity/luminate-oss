@@ -224,8 +224,8 @@ func (s *server) updateRule(provider, id string, r *http.Request) error {
 	}
 	before := rules[idx]
 	rule := before
-	if _, ok := r.Form["enabled"]; ok {
-		enabled, preserve, err := cleanEnabledUpdate(r.Form.Get("enabled"))
+	if _, ok := r.PostForm["enabled"]; ok {
+		enabled, preserve, err := cleanEnabledUpdate(r.PostForm.Get("enabled"))
 		if err != nil {
 			return err
 		}
@@ -233,8 +233,8 @@ func (s *server) updateRule(provider, id string, r *http.Request) error {
 			rule.Enabled = enabled
 		}
 	}
-	if _, ok := r.Form["action"]; ok {
-		action, preserve, err := cleanActionUpdate(r.Form.Get("action"))
+	if _, ok := r.PostForm["action"]; ok {
+		action, preserve, err := cleanActionUpdate(r.PostForm.Get("action"))
 		if err != nil {
 			return err
 		}
@@ -242,8 +242,8 @@ func (s *server) updateRule(provider, id string, r *http.Request) error {
 			rule.Action = action
 		}
 	}
-	if _, ok := r.Form["severity"]; ok {
-		severity, preserve, err := cleanSeverityUpdate(r.Form.Get("severity"))
+	if _, ok := r.PostForm["severity"]; ok {
+		severity, preserve, err := cleanSeverityUpdate(r.PostForm.Get("severity"))
 		if err != nil {
 			return err
 		}
@@ -252,8 +252,8 @@ func (s *server) updateRule(provider, id string, r *http.Request) error {
 		}
 	}
 	if !rule.Builtin {
-		if _, ok := r.Form["name"]; ok {
-			name := strings.TrimSpace(r.Form.Get("name"))
+		if _, ok := r.PostForm["name"]; ok {
+			name := strings.TrimSpace(r.PostForm.Get("name"))
 			if name == "" {
 				return fmt.Errorf("rule name is required")
 			}
@@ -265,15 +265,15 @@ func (s *server) updateRule(provider, id string, r *http.Request) error {
 			rule.Name = name
 		}
 	}
-	if _, ok := r.Form["pattern"]; ok {
-		pattern := strings.TrimSpace(r.Form.Get("pattern"))
+	if _, ok := r.PostForm["pattern"]; ok {
+		pattern := strings.TrimSpace(r.PostForm.Get("pattern"))
 		if err := validatePattern(pattern); err != nil {
 			return err
 		}
 		rule.Pattern = pattern
 	}
-	if _, ok := r.Form["description"]; ok {
-		rule.Description = strings.TrimSpace(r.Form.Get("description"))
+	if _, ok := r.PostForm["description"]; ok {
+		rule.Description = strings.TrimSpace(r.PostForm.Get("description"))
 	}
 	rules[idx] = rule
 	if err := s.writeRules(provider, rules); err != nil {
@@ -628,7 +628,7 @@ func (s *server) testRule(provider, id string, r *http.Request) (*RuleTestResult
 	if err := r.ParseForm(); err != nil {
 		return nil, err
 	}
-	input := r.Form.Get("test_input")
+	input := r.PostForm.Get("test_input")
 	rule, err := s.ruleForTest(provider, id)
 	if err != nil {
 		return nil, err
@@ -691,14 +691,14 @@ func defaultRuleDraft(providers []string) RuleDraft {
 
 func ruleDraftFromForm(r *http.Request) RuleDraft {
 	return RuleDraft{
-		Provider:    strings.TrimSpace(r.Form.Get("provider")),
-		Name:        strings.TrimSpace(r.Form.Get("name")),
-		Pattern:     strings.TrimSpace(r.Form.Get("pattern")),
-		Severity:    fallback(strings.TrimSpace(r.Form.Get("severity")), "warn"),
-		Action:      fallback(strings.TrimSpace(r.Form.Get("action")), "log"),
-		Description: strings.TrimSpace(r.Form.Get("description")),
-		Enabled:     fallback(strings.TrimSpace(r.Form.Get("enabled")), "true"),
-		TestInput:   r.Form.Get("test_input"),
+		Provider:    strings.TrimSpace(r.PostForm.Get("provider")),
+		Name:        strings.TrimSpace(r.PostForm.Get("name")),
+		Pattern:     strings.TrimSpace(r.PostForm.Get("pattern")),
+		Severity:    fallback(strings.TrimSpace(r.PostForm.Get("severity")), "warn"),
+		Action:      fallback(strings.TrimSpace(r.PostForm.Get("action")), "log"),
+		Description: strings.TrimSpace(r.PostForm.Get("description")),
+		Enabled:     fallback(strings.TrimSpace(r.PostForm.Get("enabled")), "true"),
+		TestInput:   r.PostForm.Get("test_input"),
 	}
 }
 
@@ -723,23 +723,23 @@ func ruleFromForm(r *http.Request, custom bool) (store.Rule, string, error) {
 	if err := r.ParseForm(); err != nil {
 		return store.Rule{}, "", err
 	}
-	provider := strings.TrimSpace(r.Form.Get("provider"))
+	provider := strings.TrimSpace(r.PostForm.Get("provider"))
 	if provider == "" {
 		return store.Rule{}, "", fmt.Errorf("provider is required")
 	}
-	name := strings.TrimSpace(r.Form.Get("name"))
+	name := strings.TrimSpace(r.PostForm.Get("name"))
 	if name == "" {
 		return store.Rule{}, "", fmt.Errorf("rule name is required")
 	}
-	pattern := strings.TrimSpace(r.Form.Get("pattern"))
+	pattern := strings.TrimSpace(r.PostForm.Get("pattern"))
 	if err := validatePattern(pattern); err != nil {
 		return store.Rule{}, "", err
 	}
-	severity, err := cleanSeverity(r.Form.Get("severity"))
+	severity, err := cleanSeverity(r.PostForm.Get("severity"))
 	if err != nil {
 		return store.Rule{}, "", err
 	}
-	action, err := cleanAction(r.Form.Get("action"))
+	action, err := cleanAction(r.PostForm.Get("action"))
 	if err != nil {
 		return store.Rule{}, "", err
 	}
@@ -749,8 +749,8 @@ func ruleFromForm(r *http.Request, custom bool) (store.Rule, string, error) {
 		Pattern:     pattern,
 		Severity:    severity,
 		Action:      action,
-		Description: strings.TrimSpace(r.Form.Get("description")),
-		Enabled:     r.Form.Get("enabled") != "false",
+		Description: strings.TrimSpace(r.PostForm.Get("description")),
+		Enabled:     r.PostForm.Get("enabled") != "false",
 		Builtin:     !custom,
 		CreatedAt:   time.Now().UTC().Format(time.RFC3339),
 	}, provider, nil

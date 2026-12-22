@@ -160,7 +160,7 @@ func main() {
 		case "-healthcheck":
 			os.Exit(healthcheck())
 		case "-version", "--version":
-			fmt.Printf("luminate-oss %s (%s)\n", version, commit)
+			fmt.Printf("Luminate %s (%s)\n", version, commit)
 			return
 		case "-clean":
 			if err := cleanTrafficStores(); err != nil {

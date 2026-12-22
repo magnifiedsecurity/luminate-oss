@@ -51,7 +51,7 @@ func TestInstallSelectedServicesAndFailureStatus(t *testing.T) {
 			}
 			output, err := command.CombinedOutput()
 			if service == "build_failure" {
-				if err == nil || strings.Contains(string(output), "Luminate OSS is deployed.") {
+				if err == nil || strings.Contains(string(output), "Luminate is deployed.") {
 					t.Fatalf("build failure was ignored: %v, %s", err, output)
 				}
 				return
@@ -116,5 +116,33 @@ func TestClientClaudeOnlyCompletesAndUninstalls(t *testing.T) {
 	contents, err = os.ReadFile(settings)
 	if err != nil || strings.Contains(string(contents), "test-token") || !strings.Contains(string(contents), "dark") {
 		t.Fatalf("uninstall did not preserve unrelated settings: %v, %s", err, contents)
+	}
+}
+
+func TestClientPrivateBackupsAndCodexName(t *testing.T) {
+	dir := scriptFixture(t, "client.sh")
+	config := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(config, []byte("model = \"example\"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		cmd := exec.Command("bash", filepath.Join(dir, "client.sh"), "--url", "http://127.0.0.1:7080", "--token", "test-token", "codex")
+		cmd.Env = append(os.Environ(), "CODEX_HOME="+dir)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("configure Codex: %v\n%s", err, output)
+		}
+	}
+	data, err := os.ReadFile(config)
+	if err != nil || strings.Count(string(data), `name = "Luminate"`) != 1 {
+		t.Fatalf("unexpected Codex gateway name: %v", err)
+	}
+	backups, err := filepath.Glob(config + ".bak.*")
+	if err != nil || len(backups) != 2 {
+		t.Fatalf("expected distinct backups: %v, %v", backups, err)
+	}
+	for _, path := range append(backups, config) {
+		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0600 {
+			t.Errorf("unsafe client file permissions: %v, %v", info, err)
+		}
 	}
 }

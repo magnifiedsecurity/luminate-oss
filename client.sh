@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
-# Point a supported local client at the single Luminate OSS gateway.
+# Point a supported local client at the single Luminate gateway.
 #
 set -euo pipefail
+umask 077
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="$REPO_DIR/.env"
@@ -31,7 +32,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 usage() {
   cat <<'EOF'
-Point a local LLM client at the single Luminate OSS gateway.
+Point a local LLM client at the single Luminate gateway.
 
 Usage:
   ./client.sh [options] claude|codex [...]
@@ -50,7 +51,7 @@ Options:
   --codex-url URL     Explicit OpenAI-compatible base URL, including /v1.
   --codex-model NAME  Optional model pinned in the Codex profile.
   --settings PATH     Claude settings.json path.
-  --uninstall         Remove Luminate OSS settings for the selected clients.
+  --uninstall         Remove Luminate settings for the selected clients.
   -h, --help          Show this help.
 EOF
 }
@@ -74,8 +75,9 @@ get_env_value() {
 
 backup_file() {
   [ -f "$1" ] || return 0
-  local backup="$1.bak.$(date +%Y%m%d-%H%M%S)"
-  cp -p "$1" "$backup"
+  local backup
+  backup="$(mktemp "$1.bak.$(date +%Y%m%d-%H%M%S).XXXXXX")"
+  cat "$1" > "$backup"
   echo "    backup: $backup"
 }
 
@@ -101,9 +103,15 @@ resolve_connection() {
   [ -n "$TOKEN" ] || TOKEN="${LUMINATE_AUTH_TOKEN:-}"
   [ -n "$TOKEN" ] || TOKEN="$(get_env_value LUMINATE_AUTH_TOKEN)"
   if [ -z "$TOKEN" ]; then
-    echo "error: no Luminate OSS token found; run ./install.sh or pass --token" >&2
+    echo "error: no Luminate token found; run ./install.sh or pass --token" >&2
     exit 1
   fi
+  case "$TOKEN" in
+    *$'\n'*|*$'\r'*)
+      echo "error: gateway token cannot contain newlines" >&2
+      exit 1
+      ;;
+  esac
 
   [ -n "$PORT" ] || PORT="${LUMINATE_PORT:-}"
   [ -n "$PORT" ] || PORT="$(get_env_value LUMINATE_PORT)"
@@ -163,6 +171,7 @@ env["ANTHROPIC_BASE_URL"] = os.environ["CLAUDE_BASE_URL"]
 env["ANTHROPIC_CUSTOM_HEADERS"] = os.environ["CLAUDE_HEADER"]
 data["env"] = env
 with open(path, "w", encoding="utf-8") as handle:
+    os.fchmod(handle.fileno(), 0o600)
     json.dump(data, handle, indent=2)
     handle.write("\n")
 PY
@@ -209,7 +218,7 @@ with open(path, "w", encoding="utf-8") as handle:
     handle.write("\n")
 PY
   chmod 600 "$CLAUDE_SETTINGS"
-  echo "Claude Code Luminate OSS settings removed"
+  echo "Claude Code Luminate settings removed"
 }
 
 codex_strip_block() {
@@ -237,7 +246,7 @@ configure_codex() {
   {
     printf '%s\n' "$CODEX_BEGIN"
     printf '[model_providers.luminate]\n'
-    printf 'name = "Luminate OSS Gateway"\n'
+    printf 'name = "Luminate"\n'
     printf 'base_url = "%s"\n' "$CODEX_URL"
     printf 'wire_api = "responses"\n'
     printf 'env_key = "OPENAI_API_KEY"\n'
@@ -270,7 +279,7 @@ uninstall_codex() {
   if [ -f "$CODEX_PROFILE_FILE" ]; then
     rm "$CODEX_PROFILE_FILE"
   fi
-  echo "Codex Luminate OSS profile removed"
+  echo "Codex Luminate profile removed"
 }
 
 while [ "$#" -gt 0 ]; do

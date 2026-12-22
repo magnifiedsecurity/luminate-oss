@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -62,6 +63,10 @@ type Options struct {
 
 // OptionsFromEnv reads and validates proxy configuration from LUMINATE_* env vars.
 func OptionsFromEnv() (Options, error) {
+	token := os.Getenv("LUMINATE_AUTH_TOKEN")
+	if token != "" && (strings.TrimSpace(token) == "" || token == "replace-with-a-long-random-token") {
+		return Options{}, errors.New("LUMINATE_AUTH_TOKEN must not be whitespace or an example token")
+	}
 	routes, err := routesFromEnv()
 	if err != nil {
 		return Options{}, err
@@ -159,7 +164,7 @@ func OptionsFromEnv() (Options, error) {
 
 	return Options{
 		Addr:                     envStr("LUMINATE_ADDR", "127.0.0.1:7080"),
-		AuthToken:                os.Getenv("LUMINATE_AUTH_TOKEN"),
+		AuthToken:                token,
 		TrustedProxies:           trusted,
 		TLSCert:                  cert,
 		TLSKey:                   key,
@@ -262,7 +267,7 @@ func ListenAndServeHandler(proxied http.Handler, opts Options) error {
 	if len(opts.UnauthenticatedProviders) > 0 {
 		logArgs = append(logArgs, "unauthenticated_providers", providerSetNames(opts.UnauthenticatedProviders))
 	}
-	slog.Info("luminate-oss proxy listening", logArgs...)
+	slog.Info("Luminate proxy listening", logArgs...)
 
 	select {
 	case err := <-errCh:
@@ -271,7 +276,7 @@ func ListenAndServeHandler(proxied http.Handler, opts Options) error {
 		}
 		return nil
 	case <-ctx.Done():
-		slog.Info("luminate-oss proxy shutting down")
+		slog.Info("Luminate proxy shutting down")
 		shutCtx, cancel := context.WithTimeout(context.Background(), opts.ShutdownTimeout)
 		defer cancel()
 		return srv.Shutdown(shutCtx)
@@ -476,8 +481,11 @@ func clientIP(r *http.Request, trusted []*net.IPNet) string {
 	}
 	peer := net.ParseIP(host)
 	if peer != nil && ipInAny(peer, trusted) {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			chain := strings.Split(xff, ",")
+		// A trusted proxy can append a separate field line. Walk the entire
+		// list from the nearest hop, including repeated header fields.
+		fields := r.Header.Values("X-Forwarded-For")
+		for i := len(fields) - 1; i >= 0; i-- {
+			chain := strings.Split(fields[i], ",")
 			for index := len(chain) - 1; index >= 0; index-- {
 				address := net.ParseIP(strings.TrimSpace(chain[index]))
 				if address == nil {
@@ -532,7 +540,7 @@ func parseProviderRoutes(raw string) ([]ProviderRoute, error) {
 		}
 		pieces := strings.SplitN(part, "=", 2)
 		if len(pieces) != 2 {
-			return nil, fmt.Errorf("provider route %q must be provider=url", part)
+			return nil, errors.New("provider route must be provider=url")
 		}
 		name, err := normalizeProviderName(pieces[0])
 		if err != nil {
@@ -681,7 +689,7 @@ func positiveFloatEnv(key string, def float64) (float64, error) {
 		return def, nil
 	}
 	n, err := strconv.ParseFloat(value, 64)
-	if err != nil || n <= 0 {
+	if err != nil || n <= 0 || math.IsNaN(n) || math.IsInf(n, 0) {
 		return 0, fmt.Errorf("%s must be a positive number, got %q", key, value)
 	}
 	return n, nil

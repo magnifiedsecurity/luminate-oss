@@ -751,3 +751,37 @@ func TestResponseSessionCacheIsBounded(t *testing.T) {
 		t.Fatalf("updated response session = %q, want updated-session", got)
 	}
 }
+
+func TestProxySeparatesBrowserCookiesFromProviderAuthentication(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.Header.Values("Cookie")) != 0 || r.Header.Get("Proxy-Authorization") != "" {
+			t.Error("gateway credentials reached the provider")
+		}
+		if r.Header.Get("Authorization") != "Bearer provider" || r.Header.Get("X-Api-Key") != "provider-key" {
+			t.Error("provider credentials were removed")
+		}
+		w.Header().Add("Set-Cookie", "luminate_session=unexpected; Path=/")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+	st, err := store.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	px, err := New(engine.New(st), nil, Config{UpstreamBaseURL: upstream.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	req.Header.Add("Cookie", "luminate_session=first; luminate_login_csrf=second")
+	req.Header.Add("Cookie", "__Host-luminate_session=third; __Host-luminate_login_csrf=fourth")
+	req.Header.Set("Proxy-Authorization", "Bearer gateway")
+	req.Header.Set("Authorization", "Bearer provider")
+	req.Header.Set("X-Api-Key", "provider-key")
+	rec := httptest.NewRecorder()
+	px.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent || len(rec.Header().Values("Set-Cookie")) != 0 {
+		t.Fatalf("unexpected response status or cookies: %d %v", rec.Code, rec.Header())
+	}
+}

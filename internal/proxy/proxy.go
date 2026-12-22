@@ -88,10 +88,10 @@ func New(eng *engine.Engine, emitter *metrics.Emitter, cfg Config) (*Proxy, erro
 	upstream := strings.TrimSpace(cfg.UpstreamBaseURL)
 	target, err := url.Parse(upstream)
 	if err != nil {
-		return nil, fmt.Errorf("parse upstream url: %w", err)
+		return nil, errors.New("invalid upstream URL")
 	}
-	if target.Host == "" {
-		return nil, fmt.Errorf("upstream url missing host: %q", cfg.UpstreamBaseURL)
+	if target.Hostname() == "" {
+		return nil, errors.New("upstream url missing host")
 	}
 	// Anti-SSRF / transport security: upstream must be HTTPS. HTTP is permitted
 	// only for explicit local/private upstreams used by local model servers.
@@ -102,7 +102,7 @@ func New(eng *engine.Engine, emitter *metrics.Emitter, cfg Config) (*Proxy, erro
 		return nil, errors.New("upstream base url must not contain a query or fragment")
 	}
 	if target.Scheme != "https" && !(target.Scheme == "http" && isLocalHTTPUpstreamHost(target.Hostname())) {
-		return nil, fmt.Errorf("upstream must be https (http allowed only for local/private upstreams): %q", cfg.UpstreamBaseURL)
+		return nil, errors.New("upstream must be https (http allowed only for local/private upstreams)")
 	}
 
 	if cfg.MaxBody <= 0 {
@@ -153,6 +153,10 @@ func New(eng *engine.Engine, emitter *metrics.Emitter, cfg Config) (*Proxy, erro
 			// is hop-by-hop and already removed by the reverse proxy; deleting it
 			// explicitly is defensive and documents intent.)
 			pr.Out.Header.Del("Proxy-Authorization")
+			// Cookies are shared across ports on the same host. Keep dashboard
+			// sessions and other browser credentials out of provider requests.
+			pr.Out.Header.Del("Cookie")
+			pr.Out.Trailer = nil
 			// Do not forward client-supplied forwarding headers to the upstream
 			// (avoid leaking/spoofing internal addresses to the provider).
 			pr.Out.Header.Del("X-Forwarded-For")
@@ -252,6 +256,8 @@ func (px *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // modifyResponse inspects the upstream response without altering forwarded bytes.
 func (px *Proxy) modifyResponse(resp *http.Response) error {
+	// Providers must not set cookies on the gateway or dashboard host.
+	resp.Header.Del("Set-Cookie")
 	if resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusNotModified || (resp.Request != nil && resp.Request.Method == http.MethodHead) {
 		return nil
 	}
@@ -502,6 +508,7 @@ func (px *Proxy) rewriteBlocked(resp *http.Response, direction string, rules []s
 	resp.StatusCode = http.StatusForbidden
 	resp.Status = "403 Forbidden"
 	resp.Header = http.Header{} // drop upstream headers; serve only our own
+	resp.Trailer = nil
 	resp.Header.Set("Content-Type", "application/json")
 	resp.Header.Set("X-Content-Type-Options", "nosniff")
 	resp.Header.Set("Content-Length", strconv.Itoa(len(payload)))

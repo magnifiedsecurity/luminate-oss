@@ -118,7 +118,7 @@ func TestSessionTraceRendersOrderedStepsAndFindings(t *testing.T) {
 	trace := buildTrace(session)
 
 	rec := httptest.NewRecorder()
-	srv.render(rec, "session_trace", pageData{Title: "Session Trace", Session: &session, Trace: trace})
+	srv.render(rec, httptest.NewRequest(http.MethodGet, "/", nil), "session_trace", pageData{Title: "Session Trace", Session: &session, Trace: trace})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body=%s", rec.Code, rec.Body.String())
 	}

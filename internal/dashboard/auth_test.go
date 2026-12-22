@@ -429,3 +429,46 @@ func TestDashboardAuthEnvironment(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardFormTokensAreSessionBound(t *testing.T) {
+	s := authTestServer()
+	handler := s.handler()
+	first, second := signIn(t, handler), signIn(t, handler)
+	page := authRequest(handler, "GET", "/rules/new", nil, first)
+	token := hiddenToken(t, page.Body.String())
+	if strings.Contains(page.Body.String(), s.csrfKey) || strings.Contains(page.Body.String(), first.Value) {
+		t.Fatal("rendered form exposed a server key or session cookie")
+	}
+	form := url.Values{"csrf": {token}}
+	if got := authRequest(handler, "POST", "/logout", form, second).Code; got != http.StatusForbidden {
+		t.Fatalf("token from another session returned %d", got)
+	}
+	if got := authRequest(handler, "POST", "/logout?"+form.Encode(), nil, first).Code; got != http.StatusForbidden {
+		t.Fatalf("token in query returned %d", got)
+	}
+	if got := authRequest(handler, "POST", "/logout", form, first).Code; got != http.StatusSeeOther {
+		t.Fatalf("token from the current session returned %d", got)
+	}
+}
+
+func TestDashboardProductName(t *testing.T) {
+	handler := authTestServer().handler()
+	login := authRequest(handler, "GET", "/login", nil).Body.String()
+	dashboard := authRequest(handler, "GET", "/", nil, signIn(t, handler)).Body.String()
+	if !strings.Contains(login, "<title>Sign in - Luminate</title>") || !strings.Contains(login, `<p class="brand">Luminate</p>`) {
+		t.Error("unexpected sign-in branding")
+	}
+	if !strings.Contains(dashboard, "<title>Luminate - Dashboard</title>") || !strings.Contains(dashboard, `<span class="brand-product">Luminate</span>`) {
+		t.Error("unexpected dashboard branding")
+	}
+}
+
+func TestDashboardRejectsExamplePassword(t *testing.T) {
+	t.Setenv("LUMINATE_UI_USERNAME", "admin")
+	for _, password := range []string{"   ", "replace-with-a-separate-long-random-password"} {
+		t.Setenv("LUMINATE_UI_PASSWORD", password)
+		if _, err := OptionsFromEnv(); err == nil {
+			t.Error("accepted placeholder dashboard password")
+		}
+	}
+}
