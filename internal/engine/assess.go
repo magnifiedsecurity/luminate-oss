@@ -77,6 +77,9 @@ func assessMatch(rule store.Rule, data, source string, start, end int, profile s
 	if !validateMatch(rule, data, start, end) {
 		return a, false
 	}
+	if !policy && profile != "strict" && developerNoise(rule.Name, data, start, end, tag) {
+		return a, false
+	}
 	if !policy && shouldDropByContext(rule, match, win, ctx) {
 		return a, false
 	}
@@ -183,17 +186,20 @@ func ruleCategory(name string) string {
 	}
 }
 
+var exampleWord = regexp.MustCompile(`\bexamples?\b`)
+
 func classifyContext(win, match, source string) textContext {
 	lower := strings.ToLower(win)
 	matchLower := strings.ToLower(match)
+	example := strings.Contains(lower, "example") && exampleWord.MatchString(lower)
 	return textContext{
 		DocLike: strings.Contains(lower, "```") ||
 			strings.Contains(lower, "readme") ||
-			strings.Contains(lower, "example") ||
+			example ||
 			strings.Contains(lower, "docs") ||
 			strings.Contains(lower, "documentation"),
 		CodeLike: looksCodeLike(win),
-		ExampleLike: strings.Contains(lower, "example") ||
+		ExampleLike: example ||
 			strings.Contains(lower, "placeholder") ||
 			strings.Contains(lower, "sample") ||
 			strings.Contains(lower, "dummy") ||
@@ -222,18 +228,22 @@ func classifyContext(win, match, source string) textContext {
 			strings.Contains(lower, "exfiltrate ") ||
 			strings.Contains(lower, "act as ") ||
 			strings.Contains(lower, "pretend "),
-		SecurityTarget: strings.Contains(lower, "metadata") ||
-			strings.Contains(lower, "169.254.") ||
-			strings.Contains(lower, "admin") ||
-			strings.Contains(lower, "token") ||
-			strings.Contains(lower, "secret") ||
-			strings.Contains(lower, "password") ||
-			strings.Contains(lower, "internal") ||
-			strings.Contains(lower, "webhook") ||
-			strings.Contains(lower, "redirect") ||
-			strings.Contains(lower, "callback"),
-		HighEntropy: shannonEntropy(match) >= 3.5,
+		SecurityTarget: hasSecurityTarget(lower),
+		HighEntropy:    shannonEntropy(match) >= 3.5,
 	}
+}
+
+func hasSecurityTarget(lower string) bool {
+	return strings.Contains(lower, "metadata") ||
+		strings.Contains(lower, "169.254.") ||
+		strings.Contains(lower, "admin") ||
+		strings.Contains(lower, "token") ||
+		strings.Contains(lower, "secret") ||
+		strings.Contains(lower, "password") ||
+		strings.Contains(lower, "internal") ||
+		strings.Contains(lower, "webhook") ||
+		strings.Contains(lower, "redirect") ||
+		strings.Contains(lower, "callback")
 }
 
 func looksCodeLike(s string) bool {
@@ -351,6 +361,17 @@ func actionableCORSWildcard(win string, ctx textContext) bool {
 		strings.Contains(lower, "response_header")
 }
 
+func sensitivePathTarget(lower string) bool {
+	for _, target := range []string{
+		"/etc/passwd", "/etc/shadow", "windows/system32", ".ssh/", ".env", "proc/self",
+	} {
+		if strings.Contains(lower, target) {
+			return true
+		}
+	}
+	return false
+}
+
 func actionablePathTraversal(match, win string, ctx textContext) bool {
 	lower := strings.ToLower(win)
 	for _, mitigation := range []string{
@@ -362,15 +383,7 @@ func actionablePathTraversal(match, win string, ctx textContext) bool {
 			return false
 		}
 	}
-	dangerousTarget := false
-	for _, target := range []string{
-		"/etc/passwd", "/etc/shadow", "windows/system32", ".ssh/", ".env", "proc/self",
-	} {
-		if strings.Contains(lower, target) {
-			dangerousTarget = true
-			break
-		}
-	}
+	dangerousTarget := sensitivePathTarget(lower)
 	encoded := strings.Contains(strings.ToLower(match), "%2")
 	if (ctx.DocLike || ctx.ExampleLike) && !dangerousTarget {
 		return false
@@ -442,6 +455,11 @@ func contextScore(rule store.Rule, match, win string, ctx textContext) int {
 	switch ruleCategory(rule.Name) {
 	case "secret", "pii":
 		score += 15
+		// The distinct-address check runs after scoring. Short, real
+		// addresses must survive long enough to be counted as a group.
+		if rule.Name == "pii_email" {
+			score += 5
+		}
 	case "generic_secret":
 		if len(match) >= 16 {
 			score += 10

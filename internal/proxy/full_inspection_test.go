@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"luminate/internal/engine"
+	"luminate/internal/rules"
 	"luminate/internal/store"
 )
 
@@ -155,6 +156,54 @@ func TestUnsupportedOutputFailsClosed(t *testing.T) {
 		px.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/chat", nil))
 		if rec.Code != 503 || strings.Contains(rec.Body.String(), "uninspected") {
 			t.Fatalf("unexpected %s result: %d", ct, rec.Code)
+		}
+	}
+}
+
+func TestMetadataNoiseDoesNotHideRealActivity(t *testing.T) {
+	st, err := store.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.SeedBuiltinRules(rules.Builtin()); err != nil {
+		t.Fatal(err)
+	}
+	eng := engine.New(st)
+	eng.SetProfile("prod")
+	eng.SetRedactMode(engine.RedactMask)
+
+	body := []byte(`{
+		"client_metadata":{"session_id":"72675b69-4c5f-47ea-a58b-370780a6d724"},
+		"tools":[{"name":"shell","description":"Examples include git reset --hard"}],
+		"messages":[
+			{"role":"user","content":"Cookie: session_id=72675b69-4c5f-47ea-a58b-370780a6d724"},
+			{"role":"assistant","tool_calls":[{"type":"function","function":{"name":"shell","arguments":"git reset --hard"}}]}
+		]
+	}`)
+	view := newInspectionView("application/json", body)
+	if view.err != nil {
+		t.Fatal(view.err)
+	}
+	for _, mode := range []engine.RedactTrafficMode{engine.RedactTrafficNone, engine.RedactTrafficAll} {
+		eng.SetRedactTrafficMode(mode)
+		result, err := eng.InspectWithOptions(view.text, "proxy:req:/v1/chat", engine.InspectOptions{Activities: view.activities})
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths := map[string]string{}
+		for _, m := range result.Matches {
+			paths[m.ActivityPath] = m.RuleName
+		}
+		if paths["$.messages[0].content"] != "secret_session_cookie" || paths["$.messages[1].tool_calls[0].function.arguments"] != "cmd_destructive_git" {
+			t.Errorf("missing real activity in mode %d: %v", mode, paths)
+		}
+		if mode == engine.RedactTrafficNone {
+			if len(paths) != 2 {
+				t.Errorf("metadata created extra findings: %v", paths)
+			}
+		} else if len(result.Redactions) != 4 || len(paths) != 4 {
+			t.Errorf("redact-all lost matches: %v", paths)
 		}
 	}
 }

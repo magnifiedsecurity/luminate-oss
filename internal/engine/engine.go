@@ -246,6 +246,15 @@ func (e *Engine) InspectWithOptions(data, source string, opts InspectOptions) (I
 		if len(locs) == 0 {
 			continue
 		}
+		// Suppressing a noisy credential or PII alert must not expose its
+		// value in another finding's nearby evidence.
+		maskCandidates := e.redact == RedactMask && rule.Builtin &&
+			(strings.HasPrefix(rule.Name, "secret_") || strings.HasPrefix(rule.Name, "pii_"))
+		if maskCandidates {
+			for _, loc := range locs {
+				spans = append(spans, maskSpan{start: loc[0], end: loc[1], name: rule.Name})
+			}
+		}
 		assessed := filterSuppressed(rule, data, source, locs, e.profile, opts.Activities, e.shouldRedactTraffic(defaultAction(rule.Action)))
 		assessed = filterLearnedFalsePositives(assessed, policy)
 		if len(assessed) == 0 {
@@ -268,7 +277,7 @@ func (e *Engine) InspectWithOptions(data, source string, opts InspectOptions) (I
 				result.Redactions = append(result.Redactions, RedactionSpan{Start: l.start, End: l.end, RuleName: rule.Name})
 			}
 		}
-		if e.redact == RedactMask {
+		if e.redact == RedactMask && !maskCandidates {
 			for _, l := range assessed {
 				spans = append(spans, maskSpan{start: l.start, end: l.end, name: rule.Name})
 			}
@@ -425,7 +434,7 @@ func filterLearnedFalsePositives(locs []assessedLoc, policy *store.PolicySnapsho
 // bulk-PII signal. Explicit redaction/block policy and redact-all mode still
 // retain a single address so configured enforcement is never weakened.
 func (e *Engine) retainMatchGroup(rule store.Rule, data string, locs []assessedLoc) bool {
-	if !rule.Builtin || rule.Name != "pii_email" || defaultAction(rule.Action) != "log" || e.trafficRedact != RedactTrafficNone {
+	if !rule.Builtin || rule.Name != "pii_email" || defaultAction(rule.Action) != "log" || e.shouldRedactTraffic(rule.Action) {
 		return true
 	}
 	distinct := make(map[string]struct{}, len(locs))
@@ -558,6 +567,10 @@ func isBenignEmail(match string) bool {
 	return strings.HasSuffix(lower, "@example.com") ||
 		strings.HasSuffix(lower, "@example.org") ||
 		strings.HasSuffix(lower, "@example.net") ||
+		strings.HasSuffix(lower, ".example.com") ||
+		strings.HasSuffix(lower, ".example.org") ||
+		strings.HasSuffix(lower, ".example.net") ||
+		strings.HasSuffix(lower, ".example") ||
 		strings.HasSuffix(lower, ".invalid") ||
 		strings.HasSuffix(lower, ".test") ||
 		strings.HasSuffix(lower, ".localhost") ||

@@ -406,6 +406,17 @@ The default email rule reports bulk exposure (at least two distinct addresses),
 while explicit block/redact policy still applies to a single address. IPv6
 documentation/reserved literals and protected CORS/path-traversal examples are
 filtered before findings are recorded.
+
+For built-in log rules, the `prod`, `balanced`, and `dev` profiles distinguish
+common developer activity from security events. This includes Go module paths,
+method calls that resemble tokens, relative imports, and Git safety warnings.
+A UUID in a session correlation field is treated differently from a session
+cookie in message text. Use `strict` to skip these additional checks. Custom
+rules and explicit blocking or redaction keep their configured behavior.
+In masked storage mode, suppressed PII and credential candidates still get
+masked in nearby evidence. These checks apply to new inspections and leave
+existing findings and reviews in place.
+
 Provider JSON is decoded into a schema-neutral inspection view with JSON-path
 and message-role metadata held separately from payload text. Tags in the payload
 cannot override that metadata. The gateway treats absent roles as untrusted.
